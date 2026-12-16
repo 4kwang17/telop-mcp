@@ -130,12 +130,15 @@ def remotion_props(plan: dict, font: str, files: dict) -> dict:
     for c in plan["cards"]:
         kind = c.get("kind", "speech")
         c0 = float(c["start"])
+        geom = ass.card_geometry(preset, c, int(plan["canvas"]["width"]))
         lines = []
-        for line in c["lines"]:
+        for li, line in enumerate(c["lines"]):
             toks = []
             for t in line:
                 st = {**preset["base"], **{k: v for k, v in (t.get("style") or {}).items() if v is not None}}
+                # fit: the same shrink the ASS applies to a line estimated wider than 90 % of the canvas
                 toks.append({"text": t["text"], "spaceAfter": bool(t.get("space_after")), "style": st,
+                             "fit": round(geom[li]["fit"], 4),
                              "emphasis": t.get("emphasis"),
                              "kf": anim.keyframes(st, int((float(t["start"]) - c0) * 1000),
                                                   reveal if kind == "speech" else "card")})
@@ -166,7 +169,9 @@ def _srt_ts(t: float) -> str:
 def _srt(plan: dict) -> str:
     out = []
     for i, c in enumerate(sorted(plan["cards"], key=lambda c: c["start"]), 1):
-        text = "\n".join(" ".join(t["text"] for t in line) for line in c["lines"])
+        # keep the source spacing: Korean eojeol are spaced, Japanese bunsetsu are not
+        text = "\n".join("".join(t["text"] + (" " if t.get("space_after") else "") for t in line).strip()
+                         for line in c["lines"])
         out.append(f"{i}\n{_srt_ts(c['start'])} --> {_srt_ts(c['end'])}\n{text}\n")
     return "\n".join(out)
 

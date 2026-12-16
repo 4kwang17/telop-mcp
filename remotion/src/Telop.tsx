@@ -15,6 +15,8 @@ type Token = {
   text: string;
   spaceAfter: boolean;
   style: Style;
+  // line shrink from render_telop (1 = fits); same factor the ASS applies
+  fit?: number;
   emphasis: { category: string; strength: number; reason: string } | null;
   kf: { sx: Keys; sy: Keys; alpha: Keys; fill?: Keys; rot?: Keys; rotx?: Keys };
 };
@@ -73,6 +75,7 @@ const at = (keys: Keys | undefined, t: number, fallback: number | string): numbe
 
 const TokenSpan: React.FC<{ tok: Token; layer: Layer; t: number; fontSize: number }> = ({ tok, layer, t, fontSize }) => {
   const s = tok.style.scale ?? 1;
+  const fit = tok.fit ?? 1;
   const sx = (at(tok.kf.sx, t, s) as number) / s;
   const sy = (at(tok.kf.sy, t, s) as number) / s;
   const alpha = at(tok.kf.alpha, t, 0) as number;
@@ -80,19 +83,19 @@ const TokenSpan: React.FC<{ tok: Token; layer: Layer; t: number; fontSize: numbe
   const rotx = at(tok.kf.rotx, t, 0) as number;
   const edge = layer.key ? (tok.style as Record<string, string | undefined>)[layer.key] : layer.color;
   const fill = layer.fill ? (at(tok.kf.fill, t, tok.style.fill ?? "#FFFFFF") as string) : "transparent";
-  const bord = layer.bord * (0.65 + 0.35 * s);
+  const bord = layer.bord * (0.65 + 0.35 * s) * fit;
   return (
     <span
       style={{
         display: "inline-block",
-        fontSize: fontSize * s,
+        fontSize: fontSize * s * fit,
         color: fill,
         WebkitTextStroke: edge ? `${bord * 2}px ${edge}` : undefined,
         paintOrder: "stroke fill",
         opacity: (1 - alpha) * (1 - (layer.alpha ?? 0)),
         transform: `perspective(600px) rotateX(${rotx}deg) rotate(${rot}deg) scale(${sx}, ${sy})`,
         transformOrigin: "50% 60%",
-        marginRight: tok.spaceAfter ? fontSize * 0.28 : 0,
+        marginRight: tok.spaceAfter ? fontSize * 0.28 * fit : 0,
         whiteSpace: "pre",
       }}
     >

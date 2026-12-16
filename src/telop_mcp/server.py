@@ -6,7 +6,9 @@ No network access and no LLM calls happen inside the server.
 
 from __future__ import annotations
 
+import functools
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -14,6 +16,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import BaseModel, Field
 
@@ -64,6 +67,23 @@ class CueHint(BaseModel):
     reason: str | None = None
 
 
+def _explain_errors(fn):
+    """mcp 2.x shows the model only "Error executing tool X" for any exception that is not a ToolError. The errors
+    raised here (missing file, bad plan, unknown preset, ffmpeg stderr, missing [transcribe] extra) are written for
+    the calling model so it can fix its call, so hand their text through as ToolError."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except ToolError:
+            raise
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError, subprocess.SubprocessError) as e:
+            raise ToolError(f"{type(e).__name__}: {e}") from e
+
+    return wrapper
+
+
 def _out_dir(output_dir: str | None) -> Path:
     if output_dir:
         p = Path(output_dir).expanduser().resolve()
@@ -74,6 +94,7 @@ def _out_dir(output_dir: str | None) -> Path:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                       openWorldHint=False))
+@_explain_errors
 def plan_telop(
     transcript: Annotated[str | None, Field(description=(
         "Timed transcript: a file path, or the content itself. Accepted: faster-whisper JSON (list of segments or "
@@ -152,6 +173,7 @@ def plan_telop(
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                       openWorldHint=False))
+@_explain_errors
 def render_telop(
     plan: Annotated[dict[str, Any] | None, Field(description="The plan object from plan_telop (possibly edited).")
     ] = None,
@@ -199,6 +221,7 @@ def render_telop(
 
 @mcp.tool(structured_output=False, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                                                                idempotentHint=True, openWorldHint=False))
+@_explain_errors
 def preview_frames(
     output_dir: Annotated[str, Field(description="A render_telop output folder.")],
     times: Annotated[list[float], Field(min_length=1, max_length=8, description="Seconds to grab (max 8).")],
@@ -214,6 +237,7 @@ def preview_frames(
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False))
+@_explain_errors
 def list_styles(
     sfx_dir: Annotated[str | None, Field(description="Include sounds from this folder.")] = None,
 ) -> dict[str, Any]:
@@ -240,6 +264,7 @@ def list_styles(
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                       openWorldHint=False))
+@_explain_errors
 def transcribe_audio(
     audio_path: Annotated[str, Field(description="Audio or video file.")],
     language: Annotated[Literal["auto", "ko", "ja"], Field(description="Spoken language.")] = "auto",

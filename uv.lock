@@ -857,7 +857,7 @@ requires-dist = [
     { name = "faster-whisper", marker = "extra == 'transcribe'", specifier = ">=1.1" },
     { name = "fugashi", specifier = ">=1.3" },
     { name = "kiwipiepy", specifier = ">=0.20" },
-    { name = "mcp", specifier = ">=1.20" },
+    { name = "mcp", specifier = ">=2.3,<3" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux' and extra == 'cuda'" },
     { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux' and extra == 'cuda'", specifier = ">=9,<10" },

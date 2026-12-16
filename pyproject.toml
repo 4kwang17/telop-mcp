@@ -9,7 +9,7 @@ authors = [{ name = "Kwanghee Choi" }]
 requires-python = ">=3.12,<3.14"
 keywords = ["mcp", "subtitles", "ass", "telop", "korean", "japanese", "shorts", "sfx"]
 dependencies = [
-    "mcp>=1.20",
+    "mcp>=2.3,<3",  # MCPServer (2.x name of FastMCP) and mcp_types
     "numpy>=1.26",
     "kiwipiepy>=0.20",
     "fugashi>=1.3",

@@ -183,7 +183,9 @@ npx remotion render src/index.ts Telop out.mp4 \
 # Remotion downloads its own headless Chrome; to use an installed one add --browser-executable=/usr/bin/google-chrome
 ```
 
-The CSS-stroke edges are a little heavier than the libass rendering.
+The text is not the same size as in the ASS render. libass sizes a font by its line height, while CSS sizes it by
+its em. With Noto Sans CJK, the Remotion text is therefore about 1.4× larger. Lines that are estimated to be too wide
+are shrunk by the same factor in both. The CSS-stroke edges are also a little heavier.
 
 **CapCut.** Recent CapCut desktop and JianYing builds save their own `draft_content.json` in a non-plaintext
 (encrypted) form. The draft schema also changes between releases, as documented by
@@ -218,8 +220,9 @@ variety look. Install them from Google Fonts, or pass a folder as `fonts_dir`:
 - Transcription was verified with `Systran/faster-whisper-medium` on CUDA (RTX 5070, through the `[cuda]` wheels)
   and on CPU. Other models, including kotoba-whisper-v2.0-faster for Japanese, should work as faster-whisper models
   but were not tested.
-- Remotion output was checked as single frames (`remotion still`), not compared frame by frame with the ASS
-  render. CapCut import was not tested. Overlay alpha was checked with ffmpeg compositing only.
+- Remotion output was checked with `remotion still` and one full `remotion render` of an 8.6 s Japanese clip
+  (video plus audio). It was not compared frame by frame with the ASS render. CapCut import was not tested. Overlay
+  alpha was checked with ffmpeg compositing only.
 - The SFX are procedural. They give the variety-show idiom, not studio-library quality. Add your own with `sfx_dir`.
 
 ## License notes
