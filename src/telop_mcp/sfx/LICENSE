@@ -1,0 +1,7 @@
+The sounds in this folder (*.wav) and catalog.json are generated entirely by
+telop_mcp/sfx_synth.py from mathematical functions and seeded noise. No
+recordings or third-party samples are involved.
+
+To the extent possible under law, Kwanghee Choi has waived all copyright and
+related or neighboring rights to these sound files, under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/

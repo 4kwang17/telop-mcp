@@ -1,0 +1,127 @@
+{
+ "license": "CC0-1.0",
+ "generator": "telop_mcp.sfx_synth",
+ "sample_rate": 48000,
+ "sounds": {
+  "boing": {
+   "ko": "띠용",
+   "ja": "ビヨーン",
+   "use": "surprise, absurdity, a reaction word",
+   "anchor": 0.0,
+   "gain_db": -4,
+   "file": "boing.wav",
+   "seconds": 0.8,
+   "description": "띠용: jaw-harp spring twang that glides up and wobbles."
+  },
+  "whoosh": {
+   "ko": "휙",
+   "ja": "シュッ",
+   "use": "fast movement, topic change, a word sliding in",
+   "anchor": 0.3,
+   "gain_db": -7,
+   "file": "whoosh.wav",
+   "seconds": 0.75,
+   "description": "휙: swept band-noise pass-by (loudest at 0.30 s)."
+  },
+  "pop": {
+   "ko": "뿅",
+   "ja": "ポン",
+   "use": "light emphasis, questions, laughter, a caption popping in",
+   "anchor": 0.0,
+   "gain_db": -8,
+   "file": "pop.wav",
+   "seconds": 0.16,
+   "description": "뿅/ポン: short cork pop with a falling pitch."
+  },
+  "ding": {
+   "ko": "딩",
+   "ja": "チーン",
+   "use": "numbers, prices, correct answers",
+   "anchor": 0.0,
+   "gain_db": -9,
+   "file": "ding.wav",
+   "seconds": 1.5,
+   "description": "딩/チーン: bright bell strike (inharmonic partials)."
+  },
+  "crash": {
+   "ko": "와장창",
+   "ja": "ガシャーン",
+   "use": "failure, something breaking, a plan collapsing",
+   "anchor": 0.0,
+   "gain_db": -6,
+   "file": "crash.wav",
+   "seconds": 1.7,
+   "description": "와장창/ガシャーン: impact, breaking glass shards and metal ring."
+  },
+  "scratch": {
+   "ko": "끼익 (스크래치)",
+   "ja": "キュッ (スクラッチ)",
+   "use": "twist, record-stop moment, 'wait, what?'",
+   "anchor": 0.0,
+   "gain_db": -6,
+   "file": "scratch.wav",
+   "seconds": 0.62,
+   "description": "끼익/レコードスクラッチ: vinyl scratch, back-and-forth stroke ending on a stop."
+  },
+  "crickets": {
+   "ko": "정적 (귀뚤귀뚤)",
+   "ja": "シーン (虫の声)",
+   "use": "awkward silence; pair with a BGM duck",
+   "anchor": 0.0,
+   "gain_db": -12,
+   "file": "crickets.wav",
+   "seconds": 2.8,
+   "description": "정적/シーン: awkward-silence crickets (pair this cue with a BGM duck)."
+  },
+  "dodon": {
+   "ko": "두둥 (북)",
+   "ja": "ドドン",
+   "use": "impact, announcement, big reveal (JP variety staple)",
+   "anchor": 0.2,
+   "gain_db": -4,
+   "file": "dodon.wav",
+   "seconds": 1.5,
+   "description": "ドドン: two taiko hits (small 'do', big 'DON')."
+  },
+  "zun": {
+   "ko": "쿵 (저음)",
+   "ja": "ズーン",
+   "use": "gloomy twist, disappointment, shock",
+   "anchor": 0.0,
+   "gain_db": -4,
+   "file": "zun.wav",
+   "seconds": 1.9,
+   "description": "ズーン: heavy low drop for a gloomy twist."
+  },
+  "sparkle": {
+   "ko": "반짝",
+   "ja": "キラキラ",
+   "use": "success, cute or shiny things, a win",
+   "anchor": 0.0,
+   "gain_db": -10,
+   "file": "sparkle.wav",
+   "seconds": 1.4,
+   "description": "キラキラ/반짝: rising glockenspiel twinkles over a soft shimmer."
+  },
+  "drumroll": {
+   "ko": "드럼롤",
+   "ja": "ドラムロール",
+   "use": "build-up before a number or result reveal (anchor = final hit)",
+   "anchor": 1.8,
+   "gain_db": -8,
+   "file": "drumroll.wav",
+   "seconds": 2.6,
+   "description": "드럼롤: snare roll with crescendo, cymbal + kick hit at 1.80 s (the reveal point)."
+  },
+  "dundun": {
+   "ko": "뚜둥",
+   "ja": "ジャジャーン",
+   "use": "dramatic reveal, twist with a punchline",
+   "anchor": 0.27,
+   "gain_db": -5,
+   "file": "dundun.wav",
+   "seconds": 1.3,
+   "description": "뚜둥/ジャジャーン: two dramatic brass-like stabs for a reveal."
+  }
+ }
+}
