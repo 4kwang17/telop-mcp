@@ -1,0 +1,195 @@
+# rules_heldout_ja.tsv: held-out Japanese sentences labelled for the default emphasis / SFX rules (rules.py).
+# Written for this repository by its maintainer: not copied from TV, streams, subtitles or other transcripts,
+# and not the README demo scripts. Licence: MIT, like the rest of the repository.
+#
+# Columns (tab-separated): id, split (dev | test), trap (empty = ordinary sentence, else the kind of trap),
+#   text, labels.
+# labels: " | "-separated items "span=category", a trailing "!" means a sound effect on that word is wanted.
+#   Every caption unit (Japanese bunsetsu) that overlaps a span gets that span's category; every other unit is
+#   labelled none, no SFX. "-" means no unit of the sentence is emphasised.
+# Rules of the dev/test split: alternate rows, so each trap kind lands in both halves. Tune only on dev.
+#
+# Annotation guide (written before rules.py was changed; one annotator):
+#   twist      a connective or adverb that turns the story to a reveal or reversal stated in the same sentence
+#              (実は, まさか, なんと, 結局 + an outcome, でも + a result, と思いきや). A connective that only
+#              continues talk, changes topic (ところで), hedges, or opens a question or request is none.
+#   exclaim    reaction words and interjections (ヤバい, マジで？, すごい, うわ, えっ, 嘘でしょ, 神対応):
+#              SFX wanted. The colloquial intensifiers 本当に, めっちゃ, 超, すごく, ガチで are exclaim without
+#              SFX. Words that merely contain these strings (神社, 神様, 超える, 嘘をつく, すごろく) are none.
+#   number     a figure that is the news: money, price, amount, percentage, score, rank, multiplier, record,
+#              or a count reported as a result or surprise. Clock times, dates, ages, floors, platforms, and
+#              quantities in requests, plans or directions are none (10時に, 4月12日, 5分だけ待って, 1個だけ).
+#              Money is number even inside a request.
+#   failure    a word that itself states a failure, loss or letdown that the speaker asserts (失敗した, 落ちた
+#              in an exam, 終わった as "it's over", 普通でした / 微妙だった as a verdict, ダメだった, 最悪).
+#              Conditional, concessive or hypothetical forms (落ちたら, 失敗しても), adverbs and adnominals
+#              (普通に, 普通の, 普通は, 微妙に), other words that share the stem (落ち着く, 落ち葉), 落ちる for
+#              objects falling, ダメ as a prohibition, and plain completion or schedule (終わってから,
+#              授業が終わったら, 宿題が終わった, 来月で終わる) are none.
+#   success    a word that itself states a win or achievement that the speaker asserts (優勝した, 合格した,
+#              当選, 大成功, 最高だった, 勝った). Conditional, wish or hypothetical forms (合格したら,
+#              優勝できたら, 成功するかどうか) and unrelated words sharing a character (勝手に) are none.
+#   laugh      www, (笑), 草, あはは.
+#   elongation a stretched sound written out (待ってーー, やったぁぁぁ). A sentence-final "〜" used as a soft,
+#              sing-song tone (おはよう〜) is none.
+#   question   mechanical: the last unit of a sentence ending in "？", unless that unit has another category.
+#   shout      mechanical: the last unit of a sentence ending in "！" when no other unit is labelled.
+#   SFX "!"    wanted on twist, number, failure, success, laugh, elongation and reaction-word exclaim spans;
+#              never on intensifiers, question, shout or none.
+id	split	trap	text	labels
+ja-001	dev		実は、昨日の試合に負けたんです。	実は、=twist! | 負けたんです。=failure!
+ja-002	test		まさか、あの二人が付き合っていたなんて。	まさか、=twist!
+ja-003	dev		なんと、宝くじが当たりました！	なんと、=twist! | 当たりました！=success!
+ja-004	test		ところが、当日になって雨が降った。	ところが、=twist!
+ja-005	dev		結局、試験には落ちました。	結局、=twist! | 落ちました。=failure!
+ja-006	test		でも、結果は最悪でした。	でも、=twist! | 最悪でした。=failure!
+ja-007	dev		しかし、その計画は失敗に終わった。	しかし、=twist! | 失敗に終わった。=failure!
+ja-008	test		意外と簡単でした。	意外と=twist!
+ja-009	dev		突然、電気が消えた。	突然、=twist!
+ja-010	test		驚くことに、犯人は先生だった。	驚くことに、=twist!
+ja-011	dev		実は私、猫アレルギーなんです。	実は=twist!
+ja-012	test		来ると思いきや、彼は来なかった。	思いきや、=twist!
+ja-013	dev		でも、味は全然違った。	でも、=twist!
+ja-014	test		なのに、誰も来なかった。	なのに、=twist!
+ja-015	dev		でも、それが大成功だった。	でも、=twist! | 大成功だった。=success!
+ja-016	test	casual_demo	でも、それは仕方ないよね。	-
+ja-017	dev	casual_demo	でも、明日は休みでしょ？	休みでしょ？=question
+ja-018	test	casual_demo	でも、私も行きたいな。	-
+ja-019	dev	tokorode	ところで、駅はどこですか？	どこですか？=question
+ja-020	test	tokorode	ところで、この後どうする？	する？=question
+ja-021	dev	casual_demo	でも、まあいいか。	-
+ja-022	test	casual_demo	でも、ちょっと高いかな。	-
+ja-023	dev	casual_demo	しかし、今日は暑いですね。	-
+ja-024	test	casual_demo	でも、それでも行くよ。	-
+ja-025	dev	tokorode	ところで、昨日の件だけど。	-
+ja-026	test	casual_demo	でも、お腹すいたな。	-
+ja-027	dev	casual_demo	でも、どうして？	どうして？=question
+ja-028	test	casual_demo	しかし、困ったなあ。	-
+ja-029	dev	futsuu_ni	普通に美味しかったです。	-
+ja-030	test	futsuu_ni	普通に考えたら無理だよ。	-
+ja-031	dev	futsuu_ni	普通の会社員です。	-
+ja-032	test	futsuu_ni	普通は朝ごはんを食べます。	-
+ja-033	dev	futsuu_ni	普通じゃない速さだった。	-
+ja-034	test		正直、味は普通だった。	普通だった。=failure!
+ja-035	dev		感想は、まあ普通です。	普通です。=failure!
+ja-036	test		期待したけど、普通。	普通。=failure!
+ja-037	dev	bimyou_ni	微妙に色が違う。	-
+ja-038	test		正直、微妙だった。	微妙だった。=failure!
+ja-039	dev	ochitsuku	落ち着いて話してください。	-
+ja-040	test	ochitsuku	ちょっと落ち着こう。	-
+ja-041	dev	ochi_compound	公園に落ち葉がいっぱいある。	-
+ja-042	test		第一志望の大学に落ちた。	落ちた。=failure!
+ja-043	dev		オーディションに落ちました。	落ちました。=failure!
+ja-044	test	conditional	試験に落ちたら、また来年受けるよ。	-
+ja-045	dev	ochiru_physical	スマホが机から落ちた。	-
+ja-046	test		成績が落ちてしまった。	落ちてしまった。=failure!
+ja-047	dev	ochitsuku	彼はいつも落ち着いている。	-
+ja-048	test	owatte_kara	仕事が終わってから飲みに行こう。	-
+ja-049	dev	owatte_kara	授業が終わったら電話するね。	-
+ja-050	test	owatte_kara	映画が終わった後、みんな泣いていた。	-
+ja-051	dev	owari_completion	やっと宿題が終わった！	終わった！=shout
+ja-052	test		もう人生終わった。	終わった。=failure!
+ja-053	dev		完全に終わった…。	終わった…。=failure!
+ja-054	test	owari_completion	この番組は来月で終わる。	-
+ja-055	dev	owari_completion	会議は三時に終わります。	-
+ja-056	test		終わった、何もかも。	終わった、=failure!
+ja-057	dev	owari_completion	えっ、もう終わり？	えっ、=exclaim! | 終わり？=question
+ja-058	test	owatte_kara	ゲームが終わるまで待ってて。	-
+ja-059	dev		このバッグ、なんと五万円です！	なんと=twist! | 五万円です！=number!
+ja-060	test		視聴者が十万人を超えました。	十万人を=number!
+ja-061	dev		テストで100点を取った！	100点を=number!
+ja-062	test		売り上げが去年の三倍になった。	三倍に=number!
+ja-063	dev		彼はマラソンで2位だった。	2位だった。=number!
+ja-064	test		時給が1500円に上がった。	1500円に=number!
+ja-065	dev		宝くじで一億円当たったらしい。	一億円=number! | 当たったらしい。=success!
+ja-066	test		割引率は50％です。	50％です。=number!
+ja-067	dev		体重が3キロ減った！	3キロ=number!
+ja-068	test		応募者は千人以上いた。	千人以上=number!
+ja-069	dev		家賃が月二十万円もする。	二十万円も=number!
+ja-070	test		チャンネル登録者が百万人を突破！	百万人を=number!
+ja-071	dev	number_routine	明日の10時に集合です。	-
+ja-072	test	number_routine	5分だけ待ってください。	-
+ja-073	dev	number_routine	3番線に電車が来ます。	-
+ja-074	test	number_routine	誕生日は4月12日です。	-
+ja-075	dev	number_routine	2名で予約しました。	-
+ja-076	test	number_routine	私は25歳です。	-
+ja-077	dev	number_routine	会議室は5階にあります。	-
+ja-078	test	number_routine	バスは15分おきに来ます。	-
+ja-079	dev	number_routine	1個だけください。	-
+ja-080	test	number_routine	毎朝7時に起きます。	-
+ja-081	dev	number_routine	二人で行きます。	-
+ja-082	test	number_routine	コーヒーを一杯ください。	-
+ja-083	dev	number_routine	2時間だけ寝よう。	-
+ja-084	test		ヤバい、寝坊した！	ヤバい、=exclaim!
+ja-085	dev		マジで？	マジで？=exclaim!
+ja-086	test		すごい、本当に優勝した！	すごい、=exclaim! | 本当に=exclaim | 優勝した！=success!
+ja-087	dev		うわ、めっちゃ寒い。	うわ、=exclaim! | めっちゃ=exclaim
+ja-088	test		嘘でしょ！	嘘でしょ！=exclaim!
+ja-089	dev		神対応すぎる。	神対応すぎる。=exclaim!
+ja-090	test		衝撃の事実が判明した。	衝撃の=exclaim!
+ja-091	dev		超美味しい！	超美味しい！=exclaim
+ja-092	test		めっちゃ眠い。	めっちゃ=exclaim
+ja-093	dev		本当にありがとう。	本当に=exclaim
+ja-094	test		おお、来たか。	おお、=exclaim!
+ja-095	dev		すごく眠い。	すごく=exclaim
+ja-096	test		やばっ、財布忘れた。	やばっ、=exclaim!
+ja-097	dev	exclaim_substring	神社にお参りに行った。	-
+ja-098	test	exclaim_substring	神様にお願いした。	-
+ja-099	dev	exclaim_substring	予算を超えてしまった。	-
+ja-100	test	exclaim_substring	嘘をつくのは良くない。	-
+ja-101	dev	exclaim_substring	すごろくで遊んだ。	-
+ja-102	test		決勝で優勝しました！	優勝しました！=success!
+ja-103	dev		第一志望に合格した！	合格した！=success!
+ja-104	test		今日のライブ、最高だった！	最高だった！=success!
+ja-105	dev		実験は大成功だった。	大成功だった。=success!
+ja-106	test		抽選に当選しました。	当選しました。=success!
+ja-107	dev		ついに試合に勝った！	勝った！=success!
+ja-108	test		クラスで一位になった。	一位に=number!
+ja-109	dev	katte	勝手に部屋に入らないで。	-
+ja-110	test	conditional	合格したら旅行に行こう。	-
+ja-111	dev	conditional	優勝できたらいいな。	-
+ja-112	test	conditional	成功するかどうか分からない。	-
+ja-113	dev		プレゼンで大失敗した。	大失敗した。=failure!
+ja-114	test		またミスった…。	ミスった…。=failure!
+ja-115	dev		結果はボロボロでした。	ボロボロでした。=failure!
+ja-116	test		盛大にやらかした。	やらかした。=failure!
+ja-117	dev		残念ながら中止です。	残念ながら=failure!
+ja-118	test		がっかりした。	がっかりした。=failure!
+ja-119	dev		今日は最悪の一日だった。	最悪の=failure!
+ja-120	test		オワタ。	オワタ。=failure!
+ja-121	dev		全然ダメだった。	ダメだった。=failure!
+ja-122	test	conditional	失敗しても大丈夫だよ。	-
+ja-123	dev	dame_prohibition	ここで走ったらダメだよ。	-
+ja-124	test	conditional	失敗したら、もう一回やろう。	-
+ja-125	dev		それはないわwww	www=laugh!
+ja-126	test		思わず笑った（笑）	（笑）=laugh!
+ja-127	dev		これは草。	草。=laugh!
+ja-128	test		あははは、面白い。	あははは、=laugh!
+ja-129	dev		すごーーい！	すごーーい！=exclaim!
+ja-130	test		待ってーー！	待ってーー！=elongation!
+ja-131	dev		やったぁぁぁ！	やったぁぁぁ！=elongation!
+ja-132	test	tilde_tone	美味しい〜	-
+ja-133	dev	tilde_tone	おはよう〜	-
+ja-134	test	tilde_tone	またね〜	-
+ja-135	dev		今日は図書館で勉強します。	-
+ja-136	test		明日は雨が降るらしい。	-
+ja-137	dev		昼ごはんは何にする？	する？=question
+ja-138	test		この本、面白いよ。	-
+ja-139	dev		週末は家でゆっくりしたい。	-
+ja-140	test		電車が遅れているみたい。	-
+ja-141	dev		先生に質問してもいいですか？	いいですか？=question
+ja-142	test		一緒に帰ろうか？	帰ろうか？=question
+ja-143	dev		ありがとうございます！	ありがとうございます！=shout
+ja-144	test		早く来て！	来て！=shout
+ja-145	dev		部屋の掃除をしました。	-
+ja-146	test		彼女は毎日ピアノを練習している。	-
+ja-147	dev		このペン、使ってもいい？	いい？=question
+ja-148	test		駅前に新しいカフェができた。	-
+ja-149	dev		猫がソファで寝ている。	-
+ja-150	test		来週引っ越します。	-
+ja-151	dev		お茶でも飲みませんか？	飲みませんか？=question
+ja-152	test		誰でも参加できます。	-
+ja-153	dev		何でもいいよ。	-
+ja-154	test		今日はいい天気ですね。	-
+ja-155	dev		窓を開けてもいいですか？	いいですか？=question
+ja-156	test		お疲れさまでした！	お疲れさまでした！=shout

@@ -1,0 +1,197 @@
+# rules_heldout_ko.tsv: held-out Korean sentences labelled for the default emphasis / SFX rules (rules.py).
+# Written for this repository by its maintainer: not copied from TV, streams, subtitles or other transcripts,
+# and not the README demo scripts. Licence: MIT, like the rest of the repository.
+#
+# Columns (tab-separated): id, split (dev | test), trap (empty = ordinary sentence, else the kind of trap),
+#   text, labels.
+# labels: " | "-separated items "span=category", a trailing "!" means a sound effect on that word is wanted.
+#   Every caption unit (Korean eojeol, Japanese bunsetsu) that overlaps a span gets that span's category; every
+#   other unit is labelled none, no SFX. "-" means no unit of the sentence is emphasised.
+# Rules of the dev/test split: alternate rows, so each trap kind lands in both halves. Tune only on dev.
+#
+# Annotation guide (written before rules.py was changed; one annotator):
+#   twist      a connective or adverb that turns the story to a reveal or reversal stated in the same sentence
+#              (근데 알고 보니, 사실 + a confession, 결국 + an outcome, 하지만 + a result). A connective that only
+#              continues talk, changes topic, hedges, or opens a question or request is none. 사실 as the noun
+#              "fact / true" (사실이야, 사실이 아니에요) is none.
+#   exclaim    reaction words and interjections (대박, 헐, 와, 미쳤다, 세상에, 레전드): SFX wanted. The
+#              colloquial intensifiers 진짜, 정말, 완전 are exclaim without SFX. Words that merely contain these
+#              strings (실화를 바탕으로 = "based on a true story", 충격 흡수 = "shock absorption", 와 = "come",
+#              진짜 이름 = "real name") are none.
+#   number     a figure that is the news: money, price, amount, percentage, score, rank, multiplier, record,
+#              or a count reported as a result or surprise. Clock times, dates, ages, floors, exits, and
+#              quantities in requests, plans or directions are none (3시에, 5월 5일, 10분만 기다려, 하나만 주세요).
+#              Money is number even inside a request. A counter written as its own word belongs to the number.
+#   failure    a word that itself states a failure, loss or letdown that the speaker asserts (망했다, 실패했다,
+#              시험에 떨어졌다, 틀렸다, 최악이었다, 별로였다, ㅠㅠ). Conditional, wish, purpose or hypothetical
+#              forms (꿈이었으면, 실패하면, 떨어졌으면), the adverb 별로 before a negative, and 떨어지다 for
+#              temperature or objects falling are none.
+#   success    a word that itself states a win or achievement that the speaker asserts (합격했다, 우승, 당첨,
+#              대성공, 최고였다). Conditional, wish or purpose forms (합격하면, 성공하려면, 우승하고 싶다) are none.
+#   laugh      ㅋㅋ, ㅎㅎ, 하하하.
+#   elongation a stretched sound written out (진짜아아, 배고파아아아). A sentence-final "~" used as a soft,
+#              sing-song tone (안녕하세요~) is none.
+#   question   mechanical: the last unit of a sentence ending in "?", unless that unit has another category.
+#   shout      mechanical: the last unit of a sentence ending in "!" when no other unit is labelled.
+#   SFX "!"    wanted on twist, number, failure, success, laugh, elongation and reaction-word exclaim spans;
+#              never on intensifiers, question, shout or none.
+id	split	trap	text	labels
+ko-001	dev		근데 알고 보니 그 가게가 우리 삼촌 가게였어요.	근데=twist! | 알고 보니=twist!
+ko-002	test		사실 저 어제 시험 망쳤어요.	사실=twist! | 망쳤어요=failure!
+ko-003	dev		그런데 갑자기 불이 다 꺼졌어요.	그런데=twist! | 갑자기=twist!
+ko-004	test		결국 그 대회에서 탈락했어요.	결국=twist! | 탈락했어요=failure!
+ko-005	dev		알고 봤더니 다 거짓말이었어.	알고 봤더니=twist!
+ko-006	test		하지만 결과는 대성공이었다.	하지만=twist! | 대성공이었다=success!
+ko-007	dev		의외로 이 집 떡볶이가 제일 맛있었어요.	의외로=twist!
+ko-008	test		놀랍게도 그 사람이 범인이었어요.	놀랍게도=twist!
+ko-009	dev		갑자기 강아지가 무대로 뛰어 올라왔어요.	갑자기=twist!
+ko-010	test		사실 그 영화 세 번이나 봤어요.	사실=twist! | 세 번이나=number!
+ko-011	dev		근데 그게 1등 상품이었어요!	근데=twist! | 1등=number!
+ko-012	test		근데 문제는 가격이 30만 원이라는 거예요.	근데=twist! | 30만 원이라는=number!
+ko-013	dev		사실 다 꿈이었어.	사실=twist! | 꿈이었어=failure!
+ko-014	test		그랬더니 사장님이 공짜로 주셨어요.	그랬더니=twist!
+ko-015	dev	casual_geunde	근데 오늘 뭐 먹지?	먹지?=question
+ko-016	test	casual_geunde	근데 너 지금 어디야?	어디야?=question
+ko-017	dev	casual_geunde	근데 내일 몇 시에 만나?	만나?=question
+ko-018	test	casual_geunde	근데 그건 내 생각이야.	-
+ko-019	dev	casual_geunde	그런데 혹시 시간 있으세요?	있으세요?=question
+ko-020	test	casual_geunde	하지만 오늘은 좀 피곤해요.	-
+ko-021	dev	casual_geunde	근데 그 얘기는 나중에 하자.	-
+ko-022	test	casual_geunde	그런데 이 버스 시청 가요?	가요?=question
+ko-023	dev	casual_geunde	근데 나도 잘 모르겠어.	-
+ko-024	test	casual_geunde	하지만 그래도 가 봐야지.	-
+ko-025	dev	casual_geunde	근데 우산 챙겼어?	챙겼어?=question
+ko-026	test	casual_geunde	근데 진짜 배고프다.	진짜=exclaim
+ko-027	dev	casual_geunde	그런데 아까 뭐라고 했어?	했어?=question
+ko-028	test	man_particle	5분만 더 잘게.	-
+ko-029	dev	man_particle	하나만 골라 주세요.	-
+ko-030	test	man_particle	3개만 포장해 주세요.	-
+ko-031	dev	man_particle	1시간만 쉬었다 하자.	-
+ko-032	test	man_particle	2번만 더 해 보자.	-
+ko-033	dev	man_particle	딱 한 시간만 놀다 갈게요.	-
+ko-034	test	man_particle	오늘은 커피 한 잔만 마셨어요.	-
+ko-035	dev	man_particle	일주일에 3번만 운동해요.	-
+ko-036	test	man_particle	두 명만 들어올 수 있어요.	-
+ko-037	dev	man_particle	30분만 일찍 와 줄래?	줄래?=question
+ko-038	test	number_routine	내일 3시에 회의가 있어요.	-
+ko-039	dev	number_routine	5월 5일은 어린이날이에요.	-
+ko-040	test	number_routine	저는 올해 스물다섯 살이에요.	-
+ko-041	dev	number_routine	2번 출구로 나오세요.	-
+ko-042	test	number_routine	버스가 15분마다 와요.	-
+ko-043	dev	number_routine	우리 집은 3층이에요.	-
+ko-044	test	number_routine	두 시 반에 출발할게요.	-
+ko-045	dev	number_routine	12월 25일에 만나요.	-
+ko-046	test	number_routine	10시쯤 도착할 것 같아요.	-
+ko-047	dev	number_routine	우리 아이는 일곱 살이에요.	-
+ko-048	test	number_routine	2명 예약하고 싶어요.	-
+ko-049	dev	number_routine	제 방은 302호예요.	-
+ko-050	test	number_routine	비빔밥 하나 주세요.	-
+ko-051	dev		이 운동화가 무려 오십만 원이래요.	오십만 원이래요=number!
+ko-052	test		월급이 300만 원으로 올랐어요!	300만 원으로=number!
+ko-053	dev		로또 3등에 당첨됐어요.	3등에=number! | 당첨됐어요=success!
+ko-054	test		시청자 수가 10만 명을 넘었어요.	10만 명을=number!
+ko-055	dev		이번 시험에서 100점 맞았어요!	100점=number!
+ko-056	test		할인율이 무려 70%래요.	70%래요=number!
+ko-057	dev		몸무게가 한 달 동안 5킬로 빠졌어요.	5킬로=number!
+ko-058	test		경쟁률이 100대 1이었대요.	100대 1이었대요=number!
+ko-059	dev		우리 팀이 2위로 올라갔어요!	2위로=number!
+ko-060	test		매출이 작년보다 두 배나 늘었어요.	두 배나=number!
+ko-061	dev		이 그림이 1억에 팔렸대요.	1억에=number!
+ko-062	test		만 원만 빌려줄 수 있어?	만 원만=number! | 있어?=question
+ko-063	dev		점심값이 만 이천 원이나 나왔어.	만 이천 원이나=number!
+ko-064	test		구독자가 백만 명을 돌파했어요!	백만 명을=number!
+ko-065	dev		면접에서 완전 망했어.	완전=exclaim | 망했어=failure!
+ko-066	test		첫 번째 시도는 실패했어요.	실패했어요=failure!
+ko-067	dev		운전면허 시험에 또 떨어졌어요.	떨어졌어요=failure!
+ko-068	test		정답인 줄 알았는데 틀렸어요.	틀렸어요=failure!
+ko-069	dev		주식으로 돈을 다 날렸어.	날렸어=failure!
+ko-070	test		오늘 날씨는 최악이었어요.	최악이었어요=failure!
+ko-071	dev		기대했는데 맛은 별로였어요.	별로였어요=failure!
+ko-072	test		케이크를 바닥에 떨어뜨려서 망쳤어요.	망쳤어요=failure!
+ko-073	dev		오디션에서 바로 탈락했어요.	탈락했어요=failure!
+ko-074	test		결과는 꽝이었어요.	꽝이었어요=failure!
+ko-075	dev		시험 망했다 ㅠㅠ	망했다=failure! | ㅠㅠ=failure!
+ko-076	test		이번 프로젝트는 완전히 폭망했어요.	폭망했어요=failure!
+ko-077	dev	conditional	이게 다 꿈이었으면 좋겠다.	-
+ko-078	test	conditional	실패하면 다시 하면 되죠.	-
+ko-079	dev	conditional	탈락하면 집에 가야 해요.	-
+ko-080	test	conditional	시험 떨어졌으면 어쩔 뻔했어.	-
+ko-081	dev	conditional	날씨가 최악이면 그냥 집에 있자.	-
+ko-082	test	conditional	이번에도 떨어지면 어떡하지?	어떡하지?=question
+ko-083	dev	conditional	틀리면 다시 고치면 돼요.	-
+ko-084	test	tteoreojida_physical	기온이 많이 떨어졌어요.	-
+ko-085	dev	tteoreojida_physical	지갑이 주머니에서 떨어졌어요.	-
+ko-086	test	byeollo_adverb	그 영화는 별로 안 무서웠어요.	-
+ko-087	dev	byeollo_adverb	여기서 별로 안 멀어요.	-
+ko-088	test	byeollo_adverb	별로 배고프지 않아요.	-
+ko-089	dev	sasil_noun	그 소문은 사실이 아니에요.	-
+ko-090	test	sasil_noun	그건 사실이야.	-
+ko-091	dev	sasil_noun	사실 확인이 먼저예요.	-
+ko-092	test	sasil_noun	그게 사실이라면 큰일이에요.	-
+ko-093	dev		드디어 자격증 시험에 합격했어요!	합격했어요!=success!
+ko-094	test		우리 팀이 결승에서 우승했어요.	우승했어요=success!
+ko-095	dev		경품 추첨에 당첨됐어요!	당첨됐어요!=success!
+ko-096	test		다이어트 대성공이에요.	대성공이에요=success!
+ko-097	dev		이번 여행은 역대급이었어.	역대급이었어=success!
+ko-098	test		오늘 공연은 최고였어요.	최고였어요=success!
+ko-099	dev		반에서 1등 했어요!	1등=number!
+ko-100	test	conditional	합격하면 맛있는 거 사 줄게.	-
+ko-101	dev	conditional	당첨되면 뭐 할 거야?	거야?=question
+ko-102	test	conditional	성공하려면 꾸준히 해야 해요.	-
+ko-103	dev	wish	우승하고 싶어요.	-
+ko-104	test	wish	성공했으면 좋겠다.	-
+ko-105	dev	wish	합격할 수 있을까?	있을까?=question
+ko-106	test		대박, 이거 진짜 맛있다.	대박,=exclaim! | 진짜=exclaim
+ko-107	dev		헐 그게 말이 돼?	헐=exclaim! | 돼?=question
+ko-108	test		와, 미쳤다 이건.	와,=exclaim! | 미쳤다=exclaim!
+ko-109	dev		우와 눈이 엄청 많이 왔네요!	우와=exclaim!
+ko-110	test		세상에, 이게 다 공짜래요.	세상에,=exclaim!
+ko-111	dev		말도 안 돼!	말도 안 돼!=exclaim!
+ko-112	test		진짜 너무 귀엽다.	진짜=exclaim
+ko-113	dev		어머, 벌써 왔어?	어머,=exclaim! | 왔어?=question
+ko-114	test		이게 실화야?	실화야?=exclaim!
+ko-115	dev		충격적인 결과가 나왔어요.	충격적인=exclaim!
+ko-116	test		레전드 찍었다.	레전드=exclaim!
+ko-117	dev		ㄷㄷ 이게 된다고?	ㄷㄷ=exclaim! | 된다고?=question
+ko-118	test	exclaim_substring	실화를 바탕으로 한 영화예요.	-
+ko-119	dev	jinjja_adjective	진짜 이름이 뭐예요?	뭐예요?=question
+ko-120	test	exclaim_substring	충격 흡수가 잘 되는 신발이에요.	-
+ko-121	dev	wa_verb	빨리 와!	와!=shout
+ko-122	test	wa_verb	이리 와 봐.	-
+ko-123	dev	jinjja_adjective	이거 진짜야 가짜야?	가짜야?=question
+ko-124	test		ㅋㅋㅋ 너무 웃겨.	ㅋㅋㅋ=laugh!
+ko-125	dev		하하하 그거 진짜 웃기다.	하하하=laugh! | 진짜=exclaim
+ko-126	test		그 말 듣고 빵 터졌어 ㅋㅋㅋㅋ	ㅋㅋㅋㅋ=laugh!
+ko-127	dev		진짜아아 맛있어요.	진짜아아=elongation!
+ko-128	test		배고파아아아.	배고파아아아=elongation!
+ko-129	dev		대박!!!	대박!!!=exclaim!
+ko-130	test		ㅎㅎ 고마워.	ㅎㅎ=laugh!
+ko-131	dev	tilde_tone	안녕하세요~	-
+ko-132	test	tilde_tone	오늘도 좋은 하루 보내세요~	-
+ko-133	dev	tilde_tone	맛있게 드세요~	-
+ko-134	test	tilde_tone	잘 자~	-
+ko-135	dev		저는 학교에 가요.	-
+ko-136	test		이 옷 정말 좋아요.	정말=exclaim
+ko-137	dev		오늘은 날씨가 맑아요.	-
+ko-138	test		저녁은 집에서 먹을게요.	-
+ko-139	dev		주말에 영화 보러 갈래?	갈래?=question
+ko-140	test		내일 비가 온대요.	-
+ko-141	dev		이 책 재미있어요.	-
+ko-142	test		같이 산책할까요?	산책할까요?=question
+ko-143	dev		엄마가 김치찌개를 끓여 주셨어요.	-
+ko-144	test		회의 자료는 메일로 보낼게요.	-
+ko-145	dev		오늘 정말 고마웠어요.	정말=exclaim
+ko-146	test		지하철이 너무 붐벼요.	-
+ko-147	dev		생일 축하해요!	축하해요!=shout
+ko-148	test		문 좀 닫아 주세요.	-
+ko-149	dev		오늘 수고 많으셨습니다.	-
+ko-150	test		이 노래 진짜 좋다!	진짜=exclaim
+ko-151	dev		우리 아이가 너무 좋아해요.	-
+ko-152	test		요즘 운동을 시작했어요.	-
+ko-153	dev		커피 마시러 갈까?	갈까?=question
+ko-154	test		창문 좀 열어 줄래요?	줄래요?=question
+ko-155	dev		이 길로 쭉 가면 돼요.	-
+ko-156	test		고양이가 소파에서 자고 있어요.	-
+ko-157	dev		다음 주에 이사 가요.	-
+ko-158	test		이거 얼마예요?	얼마예요?=question
+ko-159	dev		감사합니다!	감사합니다!=shout
