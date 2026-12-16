@@ -4,77 +4,44 @@ probe (displayed size, exact frame rate, duration, audio) -> local ASR when need
 clip's own canvas -> render.render over the clip's own frames with its own audio + SFX. Nothing is cropped,
 looped or resampled in time, and it is the same plan/render path as plan_telop + render_telop.
 
-All probing goes through :func:`media_info`, the one place that knows about ffprobe.
+All probing goes through :func:`media_info` (backed by :mod:`toolchain`, so ffprobe is optional).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import tempfile
 import time
-from fractions import Fraction
 from pathlib import Path
-
-
-def _ratio(text: str | None) -> Fraction | None:
-    try:
-        q = Fraction(str(text))
-    except (ValueError, ZeroDivisionError):
-        return None
-    return q if 0 < q <= 240 else None
 
 
 def media_info(path: str) -> dict:
     """{width, height, fps_num, fps_den, duration, has_audio, rotation} of a video file.
 
-    width/height are the DISPLAYED size: a display-matrix rotation of 90/270 degrees swaps them, as players and
-    ffmpeg's autorotate do. fps is the exact rational r_frame_rate (30000/1001 stays 30000/1001); avg_frame_rate
-    is used when r_frame_rate is missing or above 240. rotation is normalised to 0..359.
+    A thin contract over :func:`toolchain.media_info`, which uses ffprobe when it is on PATH and otherwise parses
+    the ``ffmpeg -i`` header (imageio-ffmpeg ships no ffprobe). width/height are the DISPLAYED size: a
+    display-matrix rotation of 90/270 degrees swaps them, as players and ffmpeg's autorotate do. fps is the exact
+    rational frame rate (30000/1001 stays 30000/1001). rotation is normalised to 0..359. Raises ValueError when
+    the file is missing or has no video stream (cover art in an audio file does not count).
     """
+    from . import toolchain
+
     p = Path(path).expanduser()
     if not p.is_file():
         raise ValueError(f"video not found: {path}")
-    cmd = ["ffprobe", "-v", "error", "-show_entries",
-           "format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate,duration"
-           ":stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation", "-of", "json", str(p)]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
-    except FileNotFoundError as e:
-        raise RuntimeError("ffprobe not found: install ffmpeg (it ships ffprobe), e.g. apt install ffmpeg / "
-                           "brew install ffmpeg / winget install ffmpeg") from e
-    try:
-        d = json.loads(r.stdout or "{}")
-    except json.JSONDecodeError:
-        d = {}
-    streams = d.get("streams") or []
-    v = next((s for s in streams if s.get("codec_type") == "video" and s.get("width")
-              and not (s.get("disposition") or {}).get("attached_pic")), None)
-    if v is None:
-        raise ValueError(f"{path}: no video stream found (ffprobe: {r.stderr.strip()[-300:] or 'no streams'})")
-    rot = 0.0
-    for sd in v.get("side_data_list") or []:
-        if "rotation" in sd:
-            rot = float(sd["rotation"])
-    if not rot and (v.get("tags") or {}).get("rotate"):
-        rot = float(v["tags"]["rotate"])
-    rot = int(round(rot)) % 360
-    w, h = int(v["width"]), int(v["height"])
-    if rot % 180 == 90:
-        w, h = h, w
-    q = _ratio(v.get("r_frame_rate")) or _ratio(v.get("avg_frame_rate")) or Fraction(30)
-    dur = None
-    for src in ((d.get("format") or {}).get("duration"), v.get("duration")):
-        try:
-            dur = float(src)
-            break
-        except (TypeError, ValueError):
-            continue
-    if not dur or dur <= 0:
+        info = toolchain.media_info(p)
+    except toolchain.ToolchainError as e:
+        raise ValueError(f"{path}: {e}") from e
+    if not info["width"] or not info["height"]:
+        raise ValueError(f"{path}: no video stream found")
+    if not info["duration"] or info["duration"] <= 0:
         raise ValueError(f"{path}: could not read the duration")
-    return {"width": w, "height": h, "fps_num": q.numerator, "fps_den": q.denominator, "duration": round(dur, 6),
-            "has_audio": any(s.get("codec_type") == "audio" for s in streams), "rotation": rot}
+    if not info["fps_num"]:
+        info["fps_num"], info["fps_den"] = 30, 1
+    info["rotation"] = int(round(float(info["rotation"]))) % 360
+    return info
 
 
 def _writable(d: Path) -> bool:
@@ -104,9 +71,11 @@ def output_dir_for(video: Path, output_dir: str | None) -> Path:
 
 def _extract_audio(video: Path, dst: Path) -> None:
     """16 kHz mono WAV for silence detection / ASR. t=0 is the container's t=0 (late audio is padded)."""
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn", "-map", "0:a:0",
-                        "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
-                        str(dst)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    from . import toolchain
+
+    r = toolchain.run([toolchain.ffmpeg_exe(libass=False), "-nostdin", "-v", "error", "-y", "-i", str(video), "-vn",
+                       "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000",
+                       "-c:a", "pcm_s16le", str(dst)])
     if r.returncode != 0:
         raise RuntimeError("ffmpeg could not read the clip's audio: " + r.stderr.strip()[-800:])
 

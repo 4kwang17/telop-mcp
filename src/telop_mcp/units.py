@@ -196,7 +196,7 @@ def units_ja(tl: Timeline, a: int, b: int) -> list[Unit]:
         prev = groups[-1][-1] if groups else None
         attach = False
         if prev is not None:
-            p_pos1, p_pos2, p_surf = prev[3], prev[4], prev[2]
+            p_pos1, p_surf = prev[3], prev[2]
             if pos1 in _FUNC and not (pos1 == "補助記号" and surf in OPENERS):
                 attach = True
             elif p_pos1 == "接頭辞" or (p_pos1 == "補助記号" and p_surf in OPENERS):

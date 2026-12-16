@@ -199,6 +199,8 @@ def _parse_ffmpeg_header(log: str) -> dict:
             kind, desc = sm.group(1).lower(), sm.group(2)
             parts = _split_top(desc)
             st: dict = {"codec_type": kind, "codec_name": parts[0].split()[0] if parts else None}
+            if "(attached pic)" in desc:
+                st["attached_pic"] = True
             for p in parts:
                 if kind == "video":
                     wh = re.match(r"(\d+)x(\d+)\b", p)
@@ -233,7 +235,8 @@ def _ffprobe_json(path: str | Path) -> dict | None:
         return None
     p = run([exe, "-v", "error", "-show_entries",
              "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate:"
-             "stream_side_data=rotation:stream_tags=rotate", "-of", "json", str(path)])
+             "stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate", "-of", "json",
+             str(path)])
     try:
         return json.loads(p.stdout)
     except ValueError:
@@ -286,7 +289,8 @@ def media_info(path: str | Path) -> dict:
     d = _ffprobe_json(p)
     if d is not None and d.get("streams"):
         streams = d["streams"]
-        v = next((s for s in streams if s.get("codec_type") == "video"), None)
+        v = next((s for s in streams if s.get("codec_type") == "video"
+                  and not (s.get("disposition") or {}).get("attached_pic")), None)  # cover art is not footage
         rot = 0.0
         if v:
             for sd in v.get("side_data_list") or []:
@@ -300,7 +304,7 @@ def media_info(path: str | Path) -> dict:
         w, h = (int(v.get("width") or 0), int(v.get("height") or 0)) if v else (0, 0)
     else:
         info = _ffmpeg_header(p)
-        v = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
+        v = next((s for s in info["streams"] if s["codec_type"] == "video" and not s.get("attached_pic")), None)
         rot = float(v.get("rotation", 0.0)) if v else 0.0
         r, avg = (_fps(v.get("tbr")), _fps(v.get("fps"))) if v else (None, None)
         dur = float(info["duration"] or 0.0)

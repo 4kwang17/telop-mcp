@@ -5,13 +5,12 @@ from __future__ import annotations
 import csv
 import json
 import shutil
-import subprocess
 from fractions import Fraction
 from pathlib import Path
 
 from . import anim, ass, background, layout, styles, video
 from .plan import PLAN_FORMAT
-from .sfx import SR, load_library, mix, write_wav
+from .sfx import load_library, mix, write_wav
 from .timeline import audio_duration
 
 

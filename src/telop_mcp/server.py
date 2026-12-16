@@ -1,7 +1,8 @@
 """telop-mcp: MCP server (stdio) for Korean/Japanese variety-show emphasis captions + SFX auto-direction.
 
-Two-step flow so the calling model can direct:  plan_telop -> (edit the plan) -> render_telop.
-No network access and no LLM calls happen inside the server.
+One call for your own clip (caption_video), or a two-step flow so the calling model can direct:
+plan_telop -> (edit the plan) -> render_telop. No LLM calls and no paid APIs happen inside the server. The network
+is used only by fetch_fonts (on request) and by transcription (once, to download the Whisper model).
 """
 
 from __future__ import annotations
@@ -24,11 +25,15 @@ from . import __version__, plan as planmod, render as rendermod, rules, styles
 from .sfx import load_library
 
 INSTRUCTIONS = """telop turns a transcript into variety-show captions (telop) with per-word emphasis and timed SFX.
-Typical flow: (1) transcribe_audio if you only have audio and the [transcribe] extra is installed;
+For the user's own video clip, call caption_video (one call: probe, local ASR, plan, burn-in at the clip's size),
+read its `summary`, then call it again with `emphasis` / `sfx_cues` to direct (the transcript is cached).
+For narration audio or a script, the flow is: (1) transcribe_audio if you only have audio and the [transcribe] extra is installed;
 (2) plan_telop with the transcript (and the script, if you have it: it restores punctuation and fixes ASR errors);
 (3) read the returned `summary`, then direct: pass `emphasis` hints (word, category, strength, colour, animation,
 sfx) and `sfx_cues`, or edit the plan JSON directly; (4) render_telop with the plan and the narration audio;
-(5) preview_frames to look at the result. Every rule has a deterministic default, so plan_telop works without hints.
+(5) preview_frames to look at the result. Every rule has a deterministic default, so both paths work without hints;
+the default rules are a small lexicon (see list_styles), so irony and context are your job.
+If list_styles reports `fonts_hint`, fetch_fonts gets the free display fonts the presets ask for.
 Categories: twist, exclaim, number, failure, success, laugh, elongation, question, shout."""
 
 mcp = MCPServer("telop", instructions=INSTRUCTIONS, version=__version__)
@@ -235,7 +240,7 @@ def render_telop(
 
 
 @mcp.tool(structured_output=False, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
-                                                               idempotentHint=True, openWorldHint=False))
+                                                               idempotentHint=True, openWorldHint=True))
 @_explain_errors
 def caption_video(
     video_path: Annotated[str, Field(description=(
@@ -278,7 +283,7 @@ def caption_video(
     plan_path and pass it to render_telop for a comparison video, a transparent overlay or Remotion props.
     Time grows with clip length: a 68 s 1080p clip took 22 s with CUDA ASR and 30 s with CPU ASR (model
     'medium', 20-core Linux desktop, RTX 5070); a repeat call reuses the transcript (`transcript_reused`). Long
-    clips can run from a terminal instead: python -m telop_mcp.cli_caption clip.mp4."""
+    clips can run from a terminal instead: telop-mcp caption clip.mp4."""
     from . import video
 
     res = video.caption_clip(
@@ -314,7 +319,8 @@ def list_styles(
     sfx_dir: Annotated[str | None, Field(description="Include sounds from this folder.")] = None,
 ) -> dict[str, Any]:
     """List style presets (fonts resolved on this machine, colours and animations per category), emphasis
-    categories with their default rules, animation names, and the SFX library (built-in CC0 sounds + sfx_dir)."""
+    categories with their default rules (rule_lexicons, plus rule_guards: when a stem is ignored on purpose, e.g.
+    落ち in 落ち着く), animation names, and the SFX library (built-in CC0 sounds + sfx_dir)."""
     from . import fonts
 
     presets = {}
@@ -334,6 +340,7 @@ def list_styles(
         "presets": presets,
         "categories": rules.CATEGORY_DOC,
         "rule_lexicons": rules.LEXICON,
+        "rule_guards": rules.GUARD_NOTES,
         "animations": styles.ANIMS,
         "sfx": {k: {kk: v[kk] for kk in ("ko", "ja", "use", "seconds", "anchor", "gain_db", "license", "builtin")
                     if kk in v} for k, v in lib.items()},
@@ -348,7 +355,7 @@ def list_styles(
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
-                                      openWorldHint=False))
+                                      openWorldHint=True))
 @_explain_errors
 def transcribe_audio(
     audio_path: Annotated[str, Field(description="Audio or video file.")],
@@ -385,8 +392,9 @@ def fetch_fonts(
     telop font cache. Files come from github.com/google/fonts at a pinned commit and are sha256-checked; files
     already present are not downloaded again. Call this once when list_styles reports a `fonts_hint` or a render
     warns that a font was not found: render_telop and list_styles find cached fonts by themselves (no fonts_dir
-    needed). Rendering never downloads; besides this tool, only transcribe_audio uses the network (once, to fetch
-    the Whisper model). Returns the cache folder and one entry per font."""
+    needed). Rendering never downloads; besides this tool, only transcription uses the network (transcribe_audio,
+    or caption_video / plan_telop when they must transcribe; once, to fetch the Whisper model). Returns the cache
+    folder and one entry per font."""
     from . import fonts
 
     return fonts.fetch(language)

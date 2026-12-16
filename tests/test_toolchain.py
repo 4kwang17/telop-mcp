@@ -187,3 +187,19 @@ def test_media_info_without_ffprobe_matches_ffprobe(isolated, monkeypatch):
     assert with_probe["width"] == 180 and with_probe["height"] == 320 and with_probe["fps_num"] == 30000
     assert abs(without.pop("duration") - with_probe.pop("duration")) <= 0.011
     assert without == with_probe
+
+
+@POSIX
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg + ffprobe")
+def test_cover_art_is_not_a_video_stream(isolated, monkeypatch):
+    # merge regression: toolchain.media_info took an mp3's embedded cover art for footage (video.py had skipped it)
+    ff, song = shutil.which("ffmpeg"), isolated / "song.mp3"
+    subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=1", "-f", "lavfi", "-i",
+                    "color=c=red:s=64x64:d=0.1", "-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:v", "png",
+                    "-disposition:v", "attached_pic", "-c:a", "libmp3lame", str(song)], check=True)
+    assert toolchain.media_info(song)["width"] == 0
+    bindir = isolated / "only-ffmpeg"
+    bindir.mkdir()
+    (bindir / "ffmpeg").symlink_to(ff)
+    monkeypatch.setenv("PATH", str(bindir))
+    assert toolchain.ffprobe_exe() is None and toolchain.media_info(song)["width"] == 0
