@@ -186,6 +186,59 @@ def limit_emphasis(sents: list[Sentence], emph: dict[int, rules.Emphasis], per_s
                 emph.pop(id(u), None)
 
 
+# ----------------------------------------------------------------------------- speakers
+
+# Which edge carries the speaker colour: the coloured inner edge (縁) on the white-fill presets, the white outer
+# rim on kr-variety, whose dark inner edge is the contrast edge for its yellow fill. Emphasised words keep their
+# category style; the speaker colour replaces only the preset's base edge colour.
+SPEAKER_EDGE = {"kr-variety": "outline2", "kr-reaction": "outline", "jp-variety": "outline",
+                "jp-anime-impact": "outline"}
+# The first speaker keeps the preset's own edge colour; later speakers take these in order of first appearance,
+# skipping any colour close to a category colour on the same edge or to a colour already given to a speaker.
+# Light colours for an outer rim next to a dark inner edge; saturated mid-tones for an inner edge on white type.
+SPEAKER_PALETTE = {
+    "outline2": ["#5AC8FF", "#FF8AD8", "#7CFF6B", "#C9A2FF", "#FFB05A", "#6BFFE0", "#FF6B6B"],
+    "outline": ["#1E6BFF", "#8E2DE2", "#00A651", "#E6007E", "#6B4F2A", "#0097B2", "#C8102E", "#FF6A00", "#2E3A87",
+                "#7A9A01", "#B5179E", "#00695C", "#9C6B00", "#4B0082"],
+}
+MIN_COLOUR_DISTANCE = 100.0  # 'redmean' RGB distance; jp-variety's twist blue vs #1E6BFF is 54
+
+
+def _colour_distance(a: str, b: str) -> float:
+    """'Redmean' weighted RGB distance, a cheap approximation of perceived colour difference."""
+    try:
+        (r1, g1, b1), (r2, g2, b2) = ([int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)] for h in (a, b))
+    except ValueError:
+        return 999.0
+    rm = (r1 + r2) / 2
+    return ((2 + rm / 256) * (r1 - r2) ** 2 + 4 * (g1 - g2) ** 2 + (2 + (255 - rm) / 256) * (b1 - b2) ** 2) ** 0.5
+
+
+def speaker_styles(order: list[str], preset: str, pr: dict) -> dict[str, dict]:
+    """Deterministic label -> {name, color, edge}. Caller overrides: style_overrides {'speakers': {label: {name,
+    color}}}. Colours repeat only when the palette runs out (more than 8 speakers on kr-variety)."""
+    edge = SPEAKER_EDGE.get(preset, "outline")
+    over = pr.get("speakers") if isinstance(pr.get("speakers"), dict) else {}
+    taken = [str(o["color"]) for o in over.values() if isinstance(o, dict) and o.get("color")]
+    cats = [str(c[edge]) for c in pr["categories"].values() if c.get(edge)]
+    base = pr["base"].get(edge) or "#FFFFFF"
+    pool = [base] + SPEAKER_PALETTE.get(edge, SPEAKER_PALETTE["outline"])
+
+    def free(c: str) -> bool:
+        return (c == base or all(_colour_distance(c, x) >= MIN_COLOUR_DISTANCE for x in cats)) and \
+            all(_colour_distance(c, t) >= MIN_COLOUR_DISTANCE for t in taken)
+
+    out: dict[str, dict] = {}
+    for label in order:
+        o = over.get(label) if isinstance(over.get(label), dict) else {}
+        colour = o.get("color")
+        if not colour:
+            colour = next((c for c in pool if free(c)), pool[len(out) % len(pool)])
+            taken.append(colour)
+        out[label] = {"name": str(o.get("name") or label), "color": colour, "edge": edge}
+    return out
+
+
 # ----------------------------------------------------------------------------- main
 
 
@@ -235,11 +288,11 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
                 gap = line_units[0].start - cur[-1][-1].end
                 span = line_units[-1].end - cur[0][0].start
                 if len(cur) >= max_lines or gap >= 0.6 or span > 4.5:
-                    cards.append({"units": cur})
+                    cards.append({"units": cur, "speaker": s.speaker})
                     cur = []
             cur.append(line_units)
         if cur:
-            cards.append({"units": cur})
+            cards.append({"units": cur, "speaker": s.speaker})  # a sentence (so a card) never mixes speakers
 
     pre, hold = preroll_ms / 1000, hold_ms / 1000
     for i, c in enumerate(cards):
@@ -279,8 +332,11 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
                                "reason": f"{e.category}: '{u.text.strip()}' ({e.reason})"})
     all_units = [u for s in sents for u in s.units]
     ducks, silence_cards = [], []
+    events = tl.audio_events  # (laughter), (applause): the clip already has that sound, so no cue is added for it
     for u, nxt in zip(all_units, all_units[1:]):
         gap = nxt.start - u.end
+        if gap >= silence_gap and any(e["time"] < nxt.start and e["end"] > u.end for e in events):
+            continue  # not a silence: a non-speech sound fills the pause
         if gap >= silence_gap:
             if sfx_density != "off" and pr["sfx"].get("silence"):
                 candidates.append({"time": u.end + 0.25, "sfx": pr["sfx"]["silence"], "category": "silence",
@@ -345,15 +401,21 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
                      "category": c["category"], "reason": c["reason"]})
 
     # ---------------- plan dict
+    order = list(dict.fromkeys(c["speaker"] for c in cards if c["speaker"] is not None))
+    speakers = speaker_styles(order, preset, pr) if order else {}
     out_cards = []
     for i, c in enumerate(cards):
         lines = []
+        sp = speakers.get(c["speaker"])
         for line in c["units"]:
             toks = []
             for k, u in enumerate(line):
                 e = emph.get(id(u))
                 ed = e.as_dict() if e else None
                 st = styles.token_style(pr, ed)
+                # the speaker colour stands in for the preset's base edge colour; category styles stay whole
+                if sp and sp["color"] != pr["base"].get(sp["edge"]) and not (st or {}).get(sp["edge"]):
+                    st = {**(st or {"scale": 1.0, "anim": []}), sp["edge"]: sp["color"]}
                 ex = {k2: v for k2, v in extra.get(id(u), {}).items() if k2 != "sfx"}
                 if ex:
                     st = {**(st or {"scale": 1.0, "anim": []}), **ex}
@@ -362,7 +424,7 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
                              "emphasis": ed, "style": st})
             lines.append(toks)
         out_cards.append({"id": f"c{i + 1}", "kind": "speech", "start": _r(c["start"]), "end": _r(c["end"]),
-                          "lines": lines})
+                          **({"speaker": c["speaker"]} if c["speaker"] is not None else {}), "lines": lines})
     sil = pr.get("silence", {})
     for k, (a, b) in enumerate(silence_cards):
         if b - a < 0.4:
@@ -385,6 +447,9 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
         "cards": out_cards,
         "sfx_cues": cues,
         "ducks": ducks,
+        **({"speakers": speakers} if speakers else {}),
+        **({"audio_events": [{"time": _r(e["time"]), "end": _r(e["end"]), "label": e["label"]} for e in events]}
+           if events else {}),
         "plain_captions": [{"start": _r(s["start"]), "end": _r(s["end"]), "text": s["text"]}
                            for s in tl.segments if s.get("text")] or
                           [{"start": _r(s.units[0].start), "end": _r(s.units[-1].end), "text": s.text} for s in sents],
@@ -402,9 +467,12 @@ def summarize(plan: dict) -> str:
                 e = t.get("emphasis")
                 ws.append(f"[{t['text']}:{e['category']}{e['strength']}]" if e else t["text"])
             parts.append(" ".join(ws))
-        rows.append(f"{c['id']:>4} {c['start']:6.2f}-{c['end']:6.2f}  " + " / ".join(parts))
+        who = f"{plan['speakers'][c['speaker']]['name']}: " if c.get("speaker") in plan.get("speakers", {}) else ""
+        rows.append(f"{c['id']:>4} {c['start']:6.2f}-{c['end']:6.2f}  " + who + " / ".join(parts))
     for q in plan["sfx_cues"]:
         rows.append(f"{q['id']:>4} {q['time']:6.2f}  sfx {q['sfx']} ({q['gain_db']} dB)  {q['reason']}")
     for d in plan.get("ducks", []):
         rows.append(f"duck {d['start']:6.2f}-{d['end']:6.2f}  {d['depth_db']} dB  {d['reason']}")
+    for e in plan.get("audio_events", []):
+        rows.append(f"  ev {e['time']:6.2f}-{e['end']:6.2f}  ({e['label']}) in the audio: no caption, no SFX")
     return "\n".join(rows)
