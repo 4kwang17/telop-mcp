@@ -16,10 +16,14 @@ import subprocess
 
 ANIMS = ["bounce", "slam", "pop", "flash", "wiggle", "tilt", "stretch", "flip"]
 
+# after the Noto entries: the CJK fonts macOS (Apple SD Gothic Neo, Hiragino) and Windows (Malgun Gothic, Yu Gothic,
+# Meiryo) ship, so a machine without Noto still gets a Korean/Japanese face (fonts.py also scans the OS font folders)
 _KR_FONTS = ["Black Han Sans", "Jalnan Gothic", "Do Hyeon", "Noto Sans CJK KR Black", "Noto Sans KR Black",
-             "NanumSquare ExtraBold", "Noto Sans CJK KR", "Noto Sans KR", "sans-serif"]
+             "NanumSquare ExtraBold", "Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic",
+             "sans-serif"]
 _JP_FONTS = ["Dela Gothic One", "M PLUS Rounded 1c ExtraBold", "Rounded Mplus 1c ExtraBold", "Noto Sans CJK JP Black",
-             "Noto Sans JP Black", "Noto Sans CJK JP", "Noto Sans JP", "sans-serif"]
+             "Noto Sans JP Black", "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+             "Yu Gothic", "Meiryo", "sans-serif"]
 
 
 def _cat(fill=None, inner=None, outer=None, scale=1.0, anim=(), glow=None):

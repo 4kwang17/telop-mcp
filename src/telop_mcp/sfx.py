@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 import wave
 from pathlib import Path
 
@@ -53,8 +52,9 @@ def load_audio(path: str, sr: int = SR) -> np.ndarray:
                     return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768.0
         except wave.Error:
             pass
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(p), "-f", "f32le", "-ac", "1", "-ar", str(sr),
-                          "-"], capture_output=True, check=True).stdout
+    from . import toolchain
+
+    raw = toolchain.decode_f32(p, sr)
     return np.frombuffer(raw, np.float32).copy()
 
 

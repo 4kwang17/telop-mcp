@@ -36,19 +36,20 @@ def validate(plan: dict) -> None:
 
 
 def _ffmpeg(args: list[str], cwd: Path) -> None:
-    p = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-y", *args], cwd=cwd,
-                       capture_output=True, text=True)
+    """Run ffmpeg via the toolchain: a libass-capable binary whenever a subtitles filter is used."""
+    from . import toolchain
+
+    p = toolchain.ffmpeg(args, cwd)
     if p.returncode != 0:
         raise RenderError("ffmpeg failed: " + p.stderr.strip()[-1500:])
 
 
 def probe(path: Path) -> dict:
-    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height",
-                        "-of", "json", str(path)], capture_output=True, text=True)
+    """ffprobe-style metadata of a rendered file (parsed from ffmpeg when there is no ffprobe); {} on failure."""
+    from . import toolchain
+
     try:
-        d = json.loads(p.stdout)
-        return {"duration": round(float(d["format"]["duration"]), 3),
-                "streams": [{k: v for k, v in s.items() if v is not None} for s in d.get("streams", [])]}
+        return toolchain.probe(path)
     except Exception:
         return {}
 
@@ -216,14 +217,16 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
 
     # ---- .ass
     preset = styles.get_preset(plan["preset"], plan.get("style_overrides"))
-    ass_text, font_info = ass.build_ass(plan, font_requested=font)
+    from . import fonts
+
+    fc = fonts.resolve(preset["fonts"], font, fonts_dir, text=fonts.plan_text(plan))
+    ass_text, _ = ass.build_ass(plan, font=fc.family)
     (out / "telop.ass").write_text(ass_text, encoding="utf-8")
     result["files"]["ass"] = str(out / "telop.ass")
+    font_info = fc.info()
     result["font"] = font_info
-    if not font_info["font_installed"]:
-        result.setdefault("warnings", []).append(
-            f"none of the preset fonts is installed; libass will substitute. Install one of {preset['fonts'][:4]} "
-            "or pass fonts_dir.")
+    if fc.warnings:
+        result.setdefault("warnings", []).extend(fc.warnings)
 
     # ---- SFX
     lib = load_library(sfx_dir)
@@ -284,12 +287,10 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
     (cdir / "README.txt").write_text(CAPCUT_README, encoding="utf-8")
     result["files"]["capcut_dir"] = str(cdir)
 
-    fonts_opt = ""
-    if fonts_dir:
-        fd = str(Path(fonts_dir).expanduser().resolve())
-        if "'" in fd:
-            raise RenderError("fonts_dir must not contain a single quote")
-        fonts_opt = f":fontsdir='{fd}'"
+    # fonts telop found itself (fonts_dir / cache) are copied to <out>/telop_fonts and handed to libass by that
+    # RELATIVE path (ffmpeg runs in <out>): no drive colon, backslash or quote ever enters the filtergraph
+    staged = fonts.stage([fc], out)
+    fonts_opt = f":fontsdir={staged}" if staged else ""
     common_v = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-threads", "4"]
     common_a = ["-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
 
@@ -315,9 +316,10 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
 
     # ---- side-by-side: flat auto-captions vs telop
     if comparison:
-        plain_font = "Noto Sans CJK KR" if plan.get("language") == "ko" else "Noto Sans CJK JP"
-        if plain_font not in styles.installed_families():
-            plain_font = font_info["font"]
+        pfc = fonts.locate("Noto Sans CJK KR" if plan.get("language") == "ko" else "Noto Sans CJK JP", fonts_dir)
+        plain_font = pfc.family if pfc else fc.family
+        staged = fonts.stage([fc, pfc] if pfc else [fc], out)
+        fonts_opt = f":fontsdir={staged}" if staged else ""
         lab = int(H * 0.026)
         (out / "plain.ass").write_text(_with_label(ass.build_plain_ass(plan, plain_font), "plain auto-captions",
                                                    plain_font, lab), encoding="utf-8")
