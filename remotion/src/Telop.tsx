@@ -1,0 +1,154 @@
+import React from "react";
+import { AbsoluteFill, Audio, Img, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+
+// Mirrors telop_mcp/anim.py: every property is [[ms, value], ...] relative to the card start.
+type Keys = [number, number | string][];
+type Style = {
+  fill?: string;
+  outline?: string;
+  outline2?: string;
+  glow?: string;
+  scale?: number;
+  anim?: string[];
+};
+type Token = {
+  text: string;
+  spaceAfter: boolean;
+  style: Style;
+  emphasis: { category: string; strength: number; reason: string } | null;
+  kf: { sx: Keys; sy: Keys; alpha: Keys; fill?: Keys; rot?: Keys; rotx?: Keys };
+};
+type Card = {
+  id: string;
+  kind: "speech" | "silence";
+  from: number;
+  durationInFrames: number;
+  position: { x: number; y: number; anchor: string } | null;
+  lines: Token[][];
+};
+type Layer = {
+  name: string;
+  bord: number;
+  blur?: number;
+  key?: string;
+  color?: string;
+  alpha?: number;
+  offset?: [number, number];
+  fill?: boolean;
+};
+export type TelopTimeline = {
+  format: string;
+  fps: number;
+  width: number;
+  height: number;
+  durationInFrames: number;
+  fontFamily: string;
+  fontSize: number;
+  anchor: string;
+  x: number;
+  y: number;
+  enter: string;
+  layers: Layer[];
+  audio: string | null;
+  sfxTrack: string | null;
+  background: string | null;
+  cards: Card[];
+  sfx: { frame: number; sfx: string; gainDb: number; reason: string }[];
+};
+
+const at = (keys: Keys | undefined, t: number, fallback: number | string): number | string => {
+  if (!keys || keys.length === 0) return fallback;
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, v0] = keys[i];
+    const [t1, v1] = keys[i + 1];
+    if (t <= t1) {
+      if (typeof v0 === "string") return t < t1 ? v0 : v1;
+      const f = (t - t0) / Math.max(1, t1 - t0);
+      return v0 + ((v1 as number) - v0) * f;
+    }
+  }
+  return keys[keys.length - 1][1];
+};
+
+const TokenSpan: React.FC<{ tok: Token; layer: Layer; t: number; fontSize: number }> = ({ tok, layer, t, fontSize }) => {
+  const s = tok.style.scale ?? 1;
+  const sx = (at(tok.kf.sx, t, s) as number) / s;
+  const sy = (at(tok.kf.sy, t, s) as number) / s;
+  const alpha = at(tok.kf.alpha, t, 0) as number;
+  const rot = at(tok.kf.rot, t, 0) as number;
+  const rotx = at(tok.kf.rotx, t, 0) as number;
+  const edge = layer.key ? (tok.style as Record<string, string | undefined>)[layer.key] : layer.color;
+  const fill = layer.fill ? (at(tok.kf.fill, t, tok.style.fill ?? "#FFFFFF") as string) : "transparent";
+  const bord = layer.bord * (0.65 + 0.35 * s);
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        fontSize: fontSize * s,
+        color: fill,
+        WebkitTextStroke: edge ? `${bord * 2}px ${edge}` : undefined,
+        paintOrder: "stroke fill",
+        opacity: (1 - alpha) * (1 - (layer.alpha ?? 0)),
+        transform: `perspective(600px) rotateX(${rotx}deg) rotate(${rot}deg) scale(${sx}, ${sy})`,
+        transformOrigin: "50% 60%",
+        marginRight: tok.spaceAfter ? fontSize * 0.28 : 0,
+        whiteSpace: "pre",
+      }}
+    >
+      {tok.text}
+    </span>
+  );
+};
+
+const CardView: React.FC<{ card: Card; tl: TelopTimeline }> = ({ card, tl }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = (frame / fps) * 1000;
+  const pos = card.position ?? { x: tl.x, y: tl.y, anchor: card.kind === "silence" ? "middle" : tl.anchor };
+  const enter = card.kind === "speech" && tl.enter === "pop" ? Math.min(1, t / 110) : 1;
+  const fadeOut = Math.min(1, Math.max(0, (card.durationInFrames / fps) * 1000 - t) / 110);
+  const translateY = pos.anchor === "bottom" ? "-100%" : pos.anchor === "middle" ? "-50%" : "0%";
+  return (
+    <>
+      {tl.layers.map((layer, li) => (
+        <div
+          key={li}
+          style={{
+            position: "absolute",
+            left: pos.x + (layer.offset?.[0] ?? 0),
+            top: pos.y + (layer.offset?.[1] ?? 0) + (1 - enter) * 26,
+            transform: `translate(-50%, ${translateY})`,
+            width: tl.width * 0.94,
+            textAlign: "center",
+            fontFamily: `"${tl.fontFamily}", "Noto Sans CJK KR", "Noto Sans CJK JP", sans-serif`,
+            lineHeight: 1.18,
+            filter: layer.blur ? `blur(${layer.blur * 0.6}px)` : undefined,
+            opacity: Math.min(enter * 1.5, 1) * fadeOut,
+          }}
+        >
+          {card.lines.map((line, i) => (
+            <div key={i}>
+              {line.map((tok, j) => (
+                <TokenSpan key={j} tok={tok} layer={layer} t={t} fontSize={tl.fontSize} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+};
+
+export const Telop: React.FC<TelopTimeline> = (tl) => (
+  <AbsoluteFill style={{ backgroundColor: "#111" }}>
+    {tl.background ? <Img src={staticFile(tl.background)} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+    {tl.audio ? <Audio src={staticFile(tl.audio)} /> : null}
+    {tl.sfxTrack ? <Audio src={staticFile(tl.sfxTrack)} /> : null}
+    {tl.cards.map((card) => (
+      <Sequence key={card.id} from={card.from} durationInFrames={card.durationInFrames} layout="none">
+        <CardView card={card} tl={tl} />
+      </Sequence>
+    ))}
+  </AbsoluteFill>
+);

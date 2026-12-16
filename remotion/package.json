@@ -1,0 +1,22 @@
+{
+  "name": "telop-remotion",
+  "private": true,
+  "description": "Remotion component that plays a telop-mcp timeline (remotion/timeline.json from render_telop).",
+  "license": "MIT",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Telop",
+    "still": "remotion still src/index.ts Telop",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.0"
+  }
+}
