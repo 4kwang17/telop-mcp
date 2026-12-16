@@ -68,12 +68,11 @@ def _cuda_ok() -> bool:
 
 def _decode_16k(audio_path: str):
     """Decode with the ffmpeg CLI (faster-whisper's PyAV path breaks with some PyAV releases)."""
-    import subprocess
-
     import numpy as np
 
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", audio_path, "-f", "f32le", "-ac", "1",
-                          "-ar", "16000", "-"], capture_output=True, check=True).stdout
+    from . import toolchain
+
+    raw = toolchain.decode_f32(audio_path, 16000)
     return np.frombuffer(raw, np.float32).copy()
 
 

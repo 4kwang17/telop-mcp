@@ -257,17 +257,19 @@ def _assign_regions(weights: list[float], regions: list[tuple[float, float]]) ->
 
 
 def audio_duration(path: str) -> float:
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
-                         capture_output=True, text=True, check=True).stdout.strip()
-    return float(out)
+    """Duration in seconds (ffprobe when present, else the ffmpeg header)."""
+    from . import toolchain
+
+    return toolchain.duration(path)
 
 
 def speech_regions(path: str, noise_db: float = -35.0, min_silence: float = 0.25) -> list[tuple[float, float]]:
     """Speech intervals of an audio file via ffmpeg silencedetect."""
+    from . import toolchain
+
     dur = audio_duration(path)
-    log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", path, "-af",
-                          f"silencedetect=n={noise_db}dB:d={min_silence}", "-f", "null", "-"],
-                         capture_output=True, text=True).stderr
+    log = toolchain.run([toolchain.ffmpeg_exe(libass=False), "-nostdin", "-hide_banner", "-i", path, "-af",
+                         f"silencedetect=n={noise_db}dB:d={min_silence}", "-f", "null", "-"]).stderr
     sil, cur = [], None
     for line in log.splitlines():
         if "silence_start:" in line:

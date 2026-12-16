@@ -36,19 +36,20 @@ def validate(plan: dict) -> None:
 
 
 def _ffmpeg(args: list[str], cwd: Path) -> None:
-    p = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-y", *args], cwd=cwd,
-                       capture_output=True, text=True)
+    """Run ffmpeg via the toolchain: a libass-capable binary whenever a subtitles filter is used."""
+    from . import toolchain
+
+    p = toolchain.ffmpeg(args, cwd)
     if p.returncode != 0:
         raise RenderError("ffmpeg failed: " + p.stderr.strip()[-1500:])
 
 
 def probe(path: Path) -> dict:
-    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height",
-                        "-of", "json", str(path)], capture_output=True, text=True)
+    """ffprobe-style metadata of a rendered file (parsed from ffmpeg when there is no ffprobe); {} on failure."""
+    from . import toolchain
+
     try:
-        d = json.loads(p.stdout)
-        return {"duration": round(float(d["format"]["duration"]), 3),
-                "streams": [{k: v for k, v in s.items() if v is not None} for s in d.get("streams", [])]}
+        return toolchain.probe(path)
     except Exception:
         return {}
 
