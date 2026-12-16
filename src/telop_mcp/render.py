@@ -451,10 +451,11 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
     return result
 
 
-def frames(output_dir: str, times: list[float], source: str = "preview", width: int = 540) -> list[Path]:
-    """Grab PNG stills from preview.mp4 / comparison.mp4 of a render folder."""
+def frames(output_dir: str, times: list[float], source: str = "preview", width: int = 540,
+           clip_name: str | None = None) -> list[Path]:
+    """Grab PNG stills from preview.mp4 / comparison.mp4 (or clip_name) of a render folder."""
     out = Path(output_dir).expanduser().resolve()
-    clip = out / ("comparison.mp4" if source == "comparison" else "preview.mp4")
+    clip = out / (clip_name or ("comparison.mp4" if source == "comparison" else "preview.mp4"))
     if not clip.exists() and source != "comparison":  # a caption_video folder: <stem>.telop.mp4
         found = sorted(out.glob("*.telop.mp4"))
         clip = found[0] if len(found) == 1 else clip

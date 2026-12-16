@@ -216,8 +216,8 @@ def caption_clip(video_path: str, script: str | None = None, transcript: str | N
     secs["render"] = round(time.perf_counter() - t1, 2)
     warnings += res.get("warnings", [])
     times = [t for t in emphasis_moments(plan, n_frames) if t < info["duration"] - 0.05]
-    frame_paths = render.frames(str(out), times, "preview", 768 if info["width"] > info["height"] else 432) \
-        if times else []
+    frame_paths = render.frames(str(out), times, "preview", 768 if info["width"] > info["height"] else 432,
+                                clip_name=name) if times else []
     secs["total"] = round(time.perf_counter() - t0, 2)
     n_emph = sum(1 for c in plan["cards"] for ln in c["lines"] for t in ln if t.get("emphasis"))
     files = {"video": str(out / name), "ass": res["files"]["ass"], "sfx_wav": res["files"]["sfx_wav"],

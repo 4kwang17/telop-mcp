@@ -261,7 +261,9 @@ def caption_video(
     Returns JSON (file paths, `summary` with [word:category+strength] marks, stats, `plan_path`, timings,
     `transcript_reused`) and up to 3 stills at emphasised words. The plan itself is not returned: read or edit
     plan_path and pass it to render_telop for a comparison video, a transparent overlay or Remotion props.
-    A 60 s 1080p clip takes about a minute or more (ASR + encode)."""
+    Time grows with clip length: a 68 s 1080p clip took 22 s with CUDA ASR and 30 s with CPU ASR (model
+    'medium', 20-core Linux desktop, RTX 5070); a repeat call reuses the transcript (`transcript_reused`). Long
+    clips can run from a terminal instead: python -m telop_mcp.cli_caption clip.mp4."""
     from . import video
 
     res = video.caption_clip(

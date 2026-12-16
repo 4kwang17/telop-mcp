@@ -145,12 +145,14 @@ def cmd_static(args) -> dict:
 
 
 def grab(video: Path, t: float) -> np.ndarray:
-    p = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                                   "stream=width,height", "-of", "json", str(video)],
-                                  capture_output=True, text=True, check=True).stdout)["streams"][0]
+    """One RGB frame as displayed (ffmpeg autorotates a display-matrix rotation, so use the displayed size)."""
+    w, h, _ = displayed(json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=codec_type,width,height:stream_side_data=rotation", "-of", "json", str(video)],
+        capture_output=True, text=True, check=True).stdout))
     raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(p["height"], p["width"], 3)
+    return np.frombuffer(raw, np.uint8).reshape(h, w, 3)
 
 
 def emphasis_times(plan: dict, n: int = 3) -> list[tuple[float, str]]:
@@ -380,6 +382,28 @@ def check_clip(src: Path, out: Path, plan: dict | None, top_band: bool = True) -
     return r
 
 
+def cli_identity(src: Path, out: Path, mcp_ass: Path) -> dict:
+    """`python -m telop_mcp.cli_caption <clip> --out DIR` on the same clip: exit code, wall time, telop.ass md5 vs the
+    MCP call's; plus the one-line error for a missing input."""
+    import hashlib
+
+    md5 = lambda p: hashlib.md5(Path(p).read_bytes()).hexdigest()  # noqa: E731
+    t0 = time.perf_counter()
+    r = subprocess.run([sys.executable, "-m", "telop_mcp.cli_caption", str(src), "--out", str(out)],
+                       capture_output=True, text=True)
+    row = {"exit": r.returncode, "wall_s": round(time.perf_counter() - t0, 1)}
+    if r.returncode == 0:
+        row.update(ass_md5=md5(out / "telop.ass"), mcp_ass_md5=md5(mcp_ass))
+        row["ass_identical"] = row["ass_md5"] == row["mcp_ass_md5"]
+    else:
+        row["stderr"] = r.stderr.strip()[-400:]
+    m = subprocess.run([sys.executable, "-m", "telop_mcp.cli_caption", str(out / "no-such-clip.mp4")],
+                       capture_output=True, text=True)
+    row["missing_input"] = {"exit": m.returncode, "stderr_lines": m.stderr.strip().splitlines()}
+    print("cli:", json.dumps(row, ensure_ascii=False))
+    return row
+
+
 async def _clips(args) -> dict:
     from mcp.client.session import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -426,7 +450,7 @@ async def _clips(args) -> dict:
                     calls_s = []
                     for _ in range(args.repeat):  # a repeat call must reuse the cached transcript
                         t0 = time.perf_counter()
-                        r = await s.call_tool("caption_video", {"video_path": str(src),
+                        r = await s.call_tool("caption_video", {"video_path": str(src), "device": args.device,
                                                                 "output_dir": str(work / label)},
                                               read_timeout_seconds=3600)
                         if r.is_error:
@@ -448,6 +472,8 @@ async def _clips(args) -> dict:
                     row.update(result_text_chars=len(r.content[0].text), images=n_img,
                                transcript_reused=body.get("transcript_reused"), calls_detail=calls_s,
                                rtf_first_call=round(calls_s[0]["wall_s"] / r_dur, 3) if (r_dur := row["dur"][0]) else None)
+                if label in (args.cli_check or []) and args.flow != "two-call":
+                    row["cli"] = cli_identity(src, work / (label + " cli"), Path(body["files"]["ass"]))
                 res[label] = row
                 print(f"{label:>18}: {row['src']} -> {row['out']}  size {row['size_ok']} rate {row['rate_ok']} "
                       f"frames {row['frames']} dur {row['dur']} audio {row['audio']} "
@@ -481,6 +507,9 @@ def main() -> None:
     ap.add_argument("--flow", choices=["caption_video", "two-call"], default="caption_video")
     ap.add_argument("--only", nargs="*", help="clips: only these shape labels")
     ap.add_argument("--repeat", type=int, default=1, help="clips: call caption_video this many times per clip")
+    ap.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto", help="clips: ASR device")
+    ap.add_argument("--cli-check", nargs="*", help="clips: also run python -m telop_mcp.cli_caption on these labels "
+                    "and compare telop.ass md5 with the MCP call")
     args = ap.parse_args()
     res = {"static": cmd_static, "pixels": cmd_pixels, "layout": cmd_layout, "clips": cmd_clips}[args.mode](args)
     if args.json:
