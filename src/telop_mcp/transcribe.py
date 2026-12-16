@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sys
 from pathlib import Path
 
 try:
@@ -91,6 +92,34 @@ def _cuda_ok() -> bool:
         return False
 
 
+def device_note() -> str:
+    """The device a transcription will really use, for the doctor. ctranslate2 counts the GPU even when cuBLAS 12
+    is missing (the [transcribe] extra alone does not install it); then every CUDA run fails and falls back to CPU."""
+    if not _cuda_ok():
+        return "CPU"
+    if sys.platform.startswith("linux"):
+        import ctypes
+
+        try:
+            ctypes.CDLL("libcublas.so.12")  # what ctranslate2 dlopen()s; _cuda_ok preloaded the [cuda] wheel's copy
+        except OSError:
+            return ("CPU (an NVIDIA GPU is present but cuBLAS 12 is not installed; for GPU transcription use the "
+                    "[cuda] extra instead of [transcribe])")
+    return "CUDA"
+
+
+def _load_model(model: str, **kw):
+    """faster-whisper asks huggingface.co for the model's latest revision on every load, even when the model is
+    cached. Load from the local cache first; go online only when the model is not cached (or the cached copy does
+    not load), which is the old behaviour."""
+    from faster_whisper import WhisperModel
+
+    try:
+        return WhisperModel(model, local_files_only=True, **kw)
+    except Exception:
+        return WhisperModel(model, **kw)
+
+
 def _decode_16k(audio_path: str):
     """Decode with the ffmpeg CLI (faster-whisper's PyAV path breaks with some PyAV releases)."""
     import numpy as np
@@ -107,8 +136,6 @@ def transcribe(audio_path: str, language: str | None = None, model: str = DEFAUL
     if not available():
         raise RuntimeError("faster-whisper is not installed. Install the extra: "
                            "uvx --from 'telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp' telop-mcp")
-    from faster_whisper import WhisperModel
-
     lang = None if language in (None, "", "auto") else language
     tries = []
     if device in ("auto", "cuda") and _cuda_ok():
@@ -121,7 +148,7 @@ def transcribe(audio_path: str, language: str | None = None, model: str = DEFAUL
         lock = _gpu_lock() if dev == "cuda" else contextlib.nullcontext()
         try:
             with lock:
-                wm = WhisperModel(model, device=dev, compute_type=ctype, cpu_threads=min(8, os.cpu_count() or 4))
+                wm = _load_model(model, device=dev, compute_type=ctype, cpu_threads=min(8, os.cpu_count() or 4))
                 segs, info = wm.transcribe(audio, language=lang, word_timestamps=True, vad_filter=False,
                                            beam_size=5, initial_prompt=initial_prompt,
                                            condition_on_previous_text=False)

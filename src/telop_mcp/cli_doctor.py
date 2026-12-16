@@ -113,7 +113,7 @@ def main(argv: list[str]) -> int:
     from . import transcribe as tr
 
     if tr.available():
-        print(f"  transcribe  faster-whisper installed, device: {'CUDA' if tr._cuda_ok() else 'CPU'}")
+        print(f"  transcribe  faster-whisper installed, device: {tr.device_note()}")
     else:
         print("  transcribe  faster-whisper not installed (optional: the [transcribe] extra)")
 

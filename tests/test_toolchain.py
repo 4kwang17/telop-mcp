@@ -123,6 +123,31 @@ def test_transcribe_imports_without_fcntl(tmp_path, monkeypatch):
         pass
 
 
+def test_cached_whisper_model_loads_without_hub_check(monkeypatch):
+    # 0.2.0 before this fix: every transcription asked huggingface.co for the model revision, although the README
+    # and the server instructions say the network is used once, to download the model
+    import types
+
+    from telop_mcp import transcribe as tr
+
+    calls = []
+
+    class FakeWhisper:
+        cached = {"medium"}
+
+        def __init__(self, model, local_files_only=False, **kw):
+            calls.append((model, local_files_only))
+            if local_files_only and model not in self.cached:
+                raise FileNotFoundError(model)  # huggingface_hub's LocalEntryNotFoundError is a FileNotFoundError
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeWhisper))
+    tr._load_model("medium", device="cpu")
+    assert calls == [("medium", True)]  # cached: no hub request
+    calls.clear()
+    tr._load_model("large-v3", device="cpu")
+    assert calls == [("large-v3", True), ("large-v3", False)]  # not cached: download as before
+
+
 def test_unknown_requested_font_warns_by_name(isolated):
     res = render.render(ko_plan(), str(isolated / "out"), font="Nonexistent Telop Font", preview=False,
                         background_spec="none")

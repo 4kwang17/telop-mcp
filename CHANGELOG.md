@@ -49,6 +49,10 @@ it, and that test fails on 0.1.0 (`f90e6d2`). The measurements are in [`docs/fea
   `test_os_font_dir_found_without_fc_list`
 - Probing took an audio file's embedded cover art for footage (found while merging).
   `test_cover_art_is_not_a_video_stream`
+- Every transcription asked huggingface.co for the Whisper model's latest revision, even with the model cached,
+  although the server instructions say transcription uses the network once, to download the model (found in the
+  launch review). A cached model now loads without a request; a model that is not cached downloads as before.
+  `test_cached_whisper_model_loads_without_hub_check`
 - whisperX Korean words lost their spaces, so a whole segment became one caption token (5 of 20 words right before,
   20 of 20 after). `test_whisperx_korean_words_keep_spaces`, `test_inline_single_line_json_transcript`,
   `test_scribe_audio_event_not_rendered_as_text`, `test_card_never_mixes_speakers`,
@@ -72,6 +76,12 @@ it, and that test fails on 0.1.0 (`f90e6d2`). The measurements are in [`docs/fea
   lengths; the SFX track plays at `sfx_db` (-2 dB) like the preview.
 - `caption_video` and `transcribe_audio` declare `openWorldHint: true`: their first transcription downloads the
   Whisper model. `fetch_fonts` downloads fonts on request. Rendering never uses the network.
+- `telop-mcp doctor` reports the device transcription will really use. With an NVIDIA GPU and only the
+  `[transcribe]` extra it printed `device: CUDA`, but cuBLAS 12 is missing there and every run falls back to CPU;
+  it now says CPU and names the `[cuda]` extra.
+- The README comparison GIFs start their loop on the first twist card (`make_demo.py --gif-from`); the frames and
+  the MP4s are unchanged. `docs/presets.jpg` is now built by `scripts/make_presets.py`: a 2x2 grid, each still
+  cropped to its caption and labelled with its preset.
 - On 9:16 input, the README hero output is unchanged: `telop.ass`, plan summaries and the decoded video streams are
   byte-identical to 0.1.0. The preview audio moves 4.98 ms earlier (the fix above).
 - README demo media re-rendered in the OFL display fonts; demo inputs are in `docs/demo/`.

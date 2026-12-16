@@ -5,15 +5,16 @@ directs, telop-mcp renders, locally and for free.
 
 ![Korean demo: a flat Whisper-style burn-in (left) next to telop-mcp (right)](docs/demo_kr_comparison.gif)
 
-Left: a flat Whisper-style burn-in, drawn by telop-mcp itself for comparison (white text, thin outline, the
-[auto-subtitle](https://github.com/m1guelpf/auto-subtitle) look). Right: telop-mcp. The GIF shows the caption band of
-two 9:16 frames; **[watch the full frames with the SFX track and ducked BGM (MP4)](docs/demo_kr_comparison.mp4).**
+Left: the raw Whisper text burned in as flat sentences, the [auto-subtitle](https://github.com/m1guelpf/auto-subtitle)
+kind of output, drawn by telop-mcp for comparison. Right: telop-mcp. The GIF is silent; **[the MP4 has the SFX and
+ducked BGM](docs/demo_kr_comparison.mp4)** (0.6 MB download).
 
 ```bash
-# once: install and self-test (53 s here with an empty uv cache; Claude Code waits only 30 s for a server)
+# once: install + self-test (53 s here with a cold uv cache; Claude Code waits only 30 s)
 uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor
 # then register it
-claude mcp add telop -- uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
+claude mcp add telop -- \
+  uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
 ```
 
 Then ask your client something like *"Caption ~/clips/take3.mp4 as a Korean variety short."*: the server's
@@ -26,10 +27,15 @@ instructions point the model at `caption_video`, which needs only the clip's pat
 SDK client, the way an MCP host would (no Claude session was involved). The inputs are in [`docs/demo/`](docs/demo).
 
 ```bash
+uv sync --extra cuda && uv run telop-mcp fonts all                       # GPU ASR, OFL display fonts
 mkdir -p demo-work && uv run python scripts/demo_bgm.py demo-work/bgm.wav     # the seeded CC0 music bed
 uv run python scripts/make_demo.py --audio docs/demo/kr_narration.flac --script docs/demo/kr.txt --name kr \
-  --lang ko --preset kr-variety --bgm demo-work/bgm.wav --media docs
+  --lang ko --preset kr-variety --bgm demo-work/bgm.wav --media docs --gif-from 4.6
 ```
+
+From a fresh clone on Linux with an NVIDIA GPU, these commands rebuilt the committed MP4 and GIF byte for byte.
+With CPU transcription (`--extra transcribe`) some word times move by a few hundred ms, so the summary differs
+slightly.
 
 ```text
 transcribe_audio {"audio_path": "kr_narration.flac", "language": "ko"}           # faster-whisper medium, CUDA
@@ -37,7 +43,8 @@ plan_telop      {"transcript": "whisper.json", "script": "<kr.txt>", "audio_path
 render_telop    {"plan": <plan>, "audio_path": "kr_narration.flac", "bgm_path": "bgm.wav", "comparison": true}
 ```
 
-`plan_telop` returned this summary. `[word:category+strength]` marks an emphasised word; `s*` lines are SFX cues:
+`plan_telop` returned this summary (excerpt). `[word:category+strength]` marks an emphasised word; `s*` lines are
+SFX cues:
 
 ```text
   c3   4.26-  6.90  [근데:twist3] [알고:twist3] [보니:twist3] / [일등:number3] [당첨!:success3]
@@ -86,7 +93,8 @@ with the Japanese narration. ([MP4 with sound](docs/demo_game_16x9.mp4))
 
 ```text
 caption_video {"video_path": "game_clip.mp4"}
-→ 1280x720 @ 30000/1001 in and out, 356 of 356 frames; 6.2 s for an 11.9 s clip (5.0 s of it local ASR on CUDA)
+→ 1280x720 @ 30000/1001 in and out, 356 of 356 frames
+→ 6.2 s for an 11.9 s clip (5.0 s of it local ASR on CUDA)
   c2   3.58-  5.58  [実は:twist3] [なんと:twist3] [3000円!:number3]
   c3   5.58-  6.93  [マジで:exclaim3] [ヤバい!:exclaim3]
   q1   6.98-  8.44  シーン…
@@ -117,9 +125,10 @@ transcript_reused: true
 
 ![Japanese demo: flat burn-in vs telop](docs/demo_jp_comparison.gif)
 
-**Four presets on the same moment:** `kr-variety`, `kr-reaction`, `jp-variety`, `jp-anime-impact`.
+**Four presets on the same moment**, each still cropped to its caption (`kr-reaction` sits near the top of the
+frame, the others in the lower half; [`scripts/make_presets.py`](scripts/make_presets.py)):
 
-![presets](docs/presets.jpg)
+![The four presets: kr-variety, kr-reaction, jp-variety, jp-anime-impact](docs/presets.jpg)
 
 More prompts that map onto the tools:
 
@@ -173,7 +182,8 @@ transcripts or scripts.
 Claude Code:
 
 ```bash
-claude mcp add telop -- uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
+claude mcp add telop -- \
+  uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
 ```
 
 Claude Desktop (`claude_desktop_config.json`) and Cursor (`~/.cursor/mcp.json`):
@@ -183,7 +193,8 @@ Claude Desktop (`claude_desktop_config.json`) and Cursor (`~/.cursor/mcp.json`):
   "mcpServers": {
     "telop": {
       "command": "uvx",
-      "args": ["--from", "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp", "telop-mcp"]
+      "args": ["--from", "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp",
+               "telop-mcp"]
     }
   }
 }
@@ -203,7 +214,8 @@ during testing.
 **From a terminal**, without an MCP client:
 
 ```bash
-uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp caption clip.mp4
+uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" \
+  telop-mcp caption clip.mp4
 # -> clip.telop/clip.telop.mp4, telop.ass, sfx.wav, cues.json, plan.json, capcut/
 ```
 
@@ -247,9 +259,11 @@ Without hints, a small set of lexicon + part-of-speech rules picks the words. Th
 | long pause (≥1.2 s) | | `(정적)` / `シーン…` card | crickets + BGM duck |
 
 **How good are the defaults?** On 157 held-out Korean and Japanese sentences, written and labelled for this repo
-before the rules were changed, emphasis precision is **89.5%** and SFX-cue precision **86.1%** (0.1.0: 53.4% and
-48.1%), with recall unchanged at 88.7%. One person wrote the sentences and the rules, so treat this as a check of
-known traps (普通に, 落ち着く, 終わってから, 10분만, -으면), not of real broadcast speech.
+before the rules were changed, the rules as frozen before scoring reached **89.5%** emphasis precision and **86.1%**
+SFX-cue precision (0.1.0: 53.4% and 48.1%), with recall unchanged at 88.7%. Two code bugs seen in that split were
+fixed afterwards; the shipped rules score 91.3% and 87.3% on it, which is no longer a held-out number. One person
+wrote the sentences and the rules, so treat this as a check of known traps (普通に, 落ち着く, 終わってから, 10분만,
+-으면), not of real broadcast speech.
 Details: [docs/features/rules-precision.md](docs/features/rules-precision.md). Irony and context are your model's
 job, through `emphasis` hints.
 
@@ -266,10 +280,11 @@ and its load.
 | `caption_video`, 68 s 1920x1080 @ 29.97 clip: CUDA ASR / CPU ASR / repeat call | 22.2 s / 30.1 s / 14.0 s |
 | cold `uvx ... [transcribe] ... telop-mcp doctor` with an empty uv cache | 53.1 s |
 | server start once installed (`initialize` over stdio) | 0.4 s |
-| full test suite (62 tests) | 9.6 s |
+| full test suite (63 tests) | 9.6 s |
 
-MCP hosts limit how long a tool call may run; those limits were not measured. For long clips, use
-`telop-mcp caption` from a terminal.
+MCP hosts limit how long a tool call may run. Claude Code documents a 30-minute limit for a stdio tool call that
+sends no response or progress ([MCP docs](https://code.claude.com/docs/en/mcp)); other hosts were not checked. For
+long clips, use `telop-mcp caption` from a terminal.
 
 ## Why this exists
 
@@ -282,24 +297,25 @@ piece on its own exists elsewhere:
 
 | project | stars | licence | what it is (from its README) |
 |---|---:|---|---|
-| [auto-subtitle](https://github.com/m1guelpf/auto-subtitle) | 2,303 | MIT | one command: Whisper subtitles generated and burned into a video (the flat style our comparison imitates) |
-| [short-video-maker](https://github.com/gyoridavid/short-video-maker) | 1,542 | MIT | short videos for TikTok / Reels / Shorts over MCP and REST; its README says the voiceover is English only |
+| [auto-subtitle](https://github.com/m1guelpf/auto-subtitle) | 2,303 | MIT | one command: Whisper subtitles generated and burned into a video (white text on a translucent box) |
+| [short-video-maker](https://github.com/gyoridavid/short-video-maker) | 1,542 | MIT | short videos for TikTok / Reels / Shorts over MCP and REST; its README says the voiceover is English only; archived |
 | [pycaps](https://github.com/francozanardi/pycaps) | 238 | MIT | animated subtitles with Python and CSS templates; animations and effects including sound effects |
 | [tscaps](https://github.com/francozanardi/tscaps) | 156 | AGPL-3.0 | browser video editor for animated captions; an agent drives it through its local MCP server; on-device Whisper, music and SFX placed on words |
-| [MakeMyClip editor](https://github.com/MakeMyClip/editor) | 108 | MIT | AI video editor for MCP clients: silence and retake removal, local whisper.cpp, captions with word highlight, export to Final Cut Pro / Resolve / Premiere |
+| [MakeMyClip editor](https://github.com/MakeMyClip/editor) | 109 | MIT | AI video editor for MCP clients: silence and retake removal, local whisper.cpp, captions with word highlight, export to Final Cut Pro / Resolve / Premiere |
 | [CapForge](https://github.com/FRSname/CapForge) | 49 | MIT | subtitle generator with word-by-word alignment and styled rendering, plus an MCP server for Claude Desktop / Code |
-| Submagic, Vrew | | commercial | hosted / desktop editors with word emphasis |
+| Submagic, Vrew | | commercial | hosted (Submagic) and desktop (Vrew, made in Korea) video editors with automatic captions; not checked further |
 
-Stars, licences and descriptions from the GitHub API and each README on 2026-12-17. Of these READMEs, only
-MakeMyClip's mentions Korean or Japanese (its word highlight supports those scripts). None of these tools was run
-here, so this table does not compare output quality. If you need an editable NLE timeline, MakeMyClip exports one and
+Stars, licences, archive status and descriptions from the GitHub API and each README on 2026-12-17. Of these
+READMEs, only MakeMyClip's mentions Korean or Japanese (its word highlight supports those scripts). None of these
+tools was run here, so this table does not compare output quality. If you need an editable NLE timeline, MakeMyClip exports one and
 telop-mcp does not.
 
 ## Exports
 
-- **ASS.** Plays in mpv/VLC and Aegisub; burn it in with `ffmpeg -i in.mp4 -vf subtitles=telop.ass out.mp4`. The
-  animations are ASS override tags that libass renders. Expect video editors (Premiere, Resolve, CapCut) to drop
-  them (none was tested here), so for an editor use the burned MP4 or the transparent overlay.
+- **ASS.** Plays with its animations in mpv (checked here); other libass players such as VLC and Aegisub should
+  too (not tested). Burn it in with `ffmpeg -i in.mp4 -vf subtitles=telop.ass out.mp4`. The animations are ASS
+  override tags that libass renders. Expect video editors (Premiere, Resolve, CapCut) to drop them (none was tested
+  here), so for an editor use the burned MP4 or the transparent overlay.
 - **Overlay.** `render_telop` with `overlay: "webm"` (VP9 with alpha) or `"prores"` (ProRes 4444 `.mov`): the fully
   animated telop on a transparent background. Alpha was checked by compositing with ffmpeg only.
 - **Remotion.** [`remotion/`](remotion) holds a component that plays `remotion/timeline.json` with the same
@@ -325,7 +341,8 @@ telop-mcp does not.
 back as parameters. Without direction, the rules decide.
 
 **Does it use the network?** Only to install, when you run `fetch_fonts` / `telop-mcp fonts`, and when the first
-transcription downloads a Whisper model from Hugging Face. Rendering never downloads anything.
+transcription with a model downloads it from Hugging Face. Later transcriptions load the cached model without
+contacting Hugging Face. Rendering never downloads anything.
 
 **Other languages?** Korean and Japanese only. Text in another language is planned as Korean, so its emphasis
 rules do not mean much.
@@ -379,7 +396,7 @@ CC-BY-NC-4.0. The code is MIT; see License notes.
 
 ```bash
 uv sync --extra transcribe
-uv run pytest -q                               # 62 tests: one per rule or bug, plus one stdio end-to-end test
+uv run pytest -q                               # 63 tests: one per rule or bug, plus one stdio end-to-end test
 uv run python scripts/bench_rules.py --baseline-rev f90e6d2   # rule precision/recall on the held-out set
 uv run python scripts/bench_canvas.py static   # caption anchors on 9 canvases
 uv run python -m telop_mcp.sfx_synth src/telop_mcp/sfx         # regenerate the CC0 SFX (deterministic)
@@ -402,9 +419,9 @@ telop-mcp가 내 컴퓨터에서 무료로 렌더링합니다. API 키도, 서�
 - **연출 규칙.** 반전어(근데 알고 보니·사실)는 빨갛게 튀고, 금액은 드럼롤 뒤에 딩과 함께 박히고, 실패어(망했다)는
   와장창과 함께 뒤집히고, 긴 침묵에는 `(정적)` 자막과 귀뚜라미 소리를 넣고 BGM을 낮춥니다. 한국어는 kiwipiepy 형태소로
   어절을 나눠 조사·어미 뒤에서만 줄을 바꾸고 숫자와 단위를 붙여 둡니다.
-- **기본 규칙의 정확도.** 규칙을 고치기 전에 써 둔 한국어·일본어 문장 157개(평가용)에서 강조 정밀도 89.5%, 효과음 정밀도
-  86.1%(0.1.0은 53.4%, 48.1%), 재현율은 88.7%로 그대로입니다. 문장과 규칙을 한 사람이 만들었으므로 실제 방송 말투에 대한
-  수치는 아닙니다.
+- **기본 규칙의 정확도.** 규칙을 고치기 전에 써 둔 한국어·일본어 문장 157개(평가용)에서, 채점 전에 고정한 규칙의 강조
+  정밀도는 89.5%, 효과음 정밀도는 86.1%(0.1.0은 53.4%, 48.1%), 재현율은 88.7%로 그대로입니다. 문장과 규칙을 한
+  사람이 만들었으므로 실제 방송 말투에 대한 수치는 아닙니다.
 - **설치.** 먼저 `uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor`를 한
   번 실행하세요(첫 설치는 여기서 53초, Claude Code의 서버 시작 제한은 30초). 그다음 `claude mcp add`. 예능 폰트(Black Han
   Sans 등, OFL)는 `telop-mcp fonts all`로 받습니다. 터미널에서는 `telop-mcp caption clip.mp4`.
@@ -417,22 +434,9 @@ telop-mcp가 내 컴퓨터에서 무료로 렌더링합니다. API 키도, 서�
 **telop-mcp** は韓国語・日本語のバラエティ風テロップと効果音演出を行う MCP サーバーです。演出は呼び出し側のモデルが決め、
 telop-mcp が手元のマシンで無料でレンダリングします。API キーも、サーバー内の LLM 呼び出しもありません。
 
-- **動画ひとつ、呼び出し一回。** `caption_video` にクリップのパスを渡すだけで、ローカルで文字起こし(faster-whisper)し、
-  クリップの解像度のまま(縦・正方形、横長は画面下部)テロップと効果音を焼き込みます。解像度、フレームレート(29.97 も
-  30000/1001 のまま)、フレーム数は変わりません。2 回目以降は文字起こしを再利用するので、モデルが `summary` を読んで
-  `emphasis` で演出し直しても約 1 秒です。
-- **演出ルール。** 「実は・まさか・なんと」は色が変わって弾み、金額はドラムロールのあとチーンと叩きつけ、「普通でした」の
-  ようなオチはガシャーンと共に裏返り、長い間には「シーン…」と虫の声を入れて BGM を下げます。日本語は fugashi + UniDic で
-  文節にまとめるので、助詞の前で改行しません。
-- **既定ルールの精度。** ルールを変える前に用意した評価用の韓国語・日本語 157 文で、強調の適合率 89.5%、効果音の適合率
-  86.1%(0.1.0 は 53.4%、48.1%)、再現率は 88.7% のままです。文とルールは同じ一人が作ったので、実際の放送音声での数字では
-  ありません。
-- **導入。** まず `uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor` を一度
-  実行してください(初回インストールはここで 53 秒、Claude Code のサーバー起動待ちは 30 秒)。その後 `claude mcp add`。
-  テロップ向けフォント(Dela Gothic One など、OFL)は `telop-mcp fonts all` で取得します。ターミナルからは
-  `telop-mcp caption clip.mp4`。
-- **制限。** 検証は Linux のみで、macOS・Windows では実行していません。実際の Claude アプリには接続しておらず(公式 SDK
-  クライアントのみで試験)、Premiere・Resolve・CapCut は ASS のアニメーションを保持しないので、焼き込み MP4 か透過
-  オーバーレイを使ってください。
-- デモの日本語音声は Qwen3-TTS-12Hz-1.7B-VoiceDesign(Apache-2.0)でテキストから設計した声、韓国語音声は Raon-Speech-9B
-  の標準ボイス(CC-BY-NC-4.0)です。
+- **動画ひとつ、呼び出し一回。** `caption_video` にクリップのパスを渡すだけで、ローカルで文字起こし(faster-whisper)し、クリップの解像度のまま(縦・正方形、横長は画面下部)テロップと効果音を焼き込みます。解像度、フレームレート(29.97 も 30000/1001 のまま)、フレーム数は変わりません。2 回目以降は文字起こしを再利用するので、モデルが `summary` を読んで `emphasis` で演出し直しても約 1 秒です。
+- **演出ルール。** 「実は・まさか・なんと」は色が変わって弾み、金額はドラムロールのあとチーンと叩きつけ、「普通でした」のようなオチはガシャーンと共に裏返り、長い間には「シーン…」と虫の声を入れて BGM を下げます。日本語は fugashi + UniDic で文節にまとめるので、助詞の前で改行しません。
+- **既定ルールの精度。** ルールを変える前に用意した評価用の韓国語・日本語 157 文で、採点前に固定したルールの強調の適合率は 89.5%、効果音の適合率は 86.1%(0.1.0 は 53.4%、48.1%)、再現率は 88.7% のままです。文とルールは同じ一人が作ったので、実際の放送音声での数字ではありません。
+- **導入。** まず `uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor` を一度実行してください(初回インストールはここで 53 秒、Claude Code のサーバー起動待ちは 30 秒)。その後 `claude mcp add`。テロップ向けフォント(Dela Gothic One など、OFL)は `telop-mcp fonts all` で取得します。ターミナルからは `telop-mcp caption clip.mp4`。
+- **制限。** 検証は Linux のみで、macOS・Windows では実行していません。実際の Claude アプリには接続しておらず(公式 SDK クライアントのみで試験)、Premiere・Resolve・CapCut は ASS のアニメーションを保持しないので、焼き込み MP4 か透過オーバーレイを使ってください。
+- デモの日本語音声は Qwen3-TTS-12Hz-1.7B-VoiceDesign(Apache-2.0)でテキストから設計した声、韓国語音声は Raon-Speech-9B の標準ボイス(CC-BY-NC-4.0)です。

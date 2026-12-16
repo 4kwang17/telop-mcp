@@ -88,9 +88,11 @@ async def main(a) -> None:
     print(plan["summary"])
     if a.media:
         # the GIF keeps the caption band (rows 0.40-0.88 of the frame; all caption ink of both demos lies in
-        # 0.48-0.80) so the telop reads larger at README width; the MP4 keeps the full frame and the sound
+        # 0.48-0.80) so the telop reads larger at README width; the MP4 keeps the full frame and the sound.
+        # --gif-from starts the loop on the first emphasised card; the part before it plays at the end of the loop
         media(Path(out["files"]["comparison_mp4"]), Path(a.media), f"demo_{a.name}_comparison", 830, 15,
-              band=(0.40, 0.88), labels=("flat Whisper-style burn-in (replica)", "telop-mcp"), start=0.5)
+              band=(0.40, 0.88), labels=("flat Whisper-style burn-in (replica)", "telop-mcp"), start=0.5,
+              loop_from=a.gif_from)
 
 
 LABELS_ASS = """[Script Info]
@@ -110,9 +112,11 @@ Dialogue: 0,0:00:00.00,9:00:00.00,L,,0,0,0,,{{\\pos({x2},{y})}}{right}
 
 
 def media(src: Path, dst_dir: Path, stem: str, gif_width: int, gif_fps: int, band: tuple | None = None,
-          labels: tuple | None = None, start: float = 0.0) -> None:
+          labels: tuple | None = None, start: float = 0.0, loop_from: float | None = None) -> None:
     """README copies of a rendered video: <stem>.mp4 (full frame, H.264 + AAC, faststart) and a looping <stem>.gif,
-    optionally cropped to a band of rows (fractions of the height) and labelled per half (libass)."""
+    optionally cropped to a band of rows (fractions of the height) and labelled per half (libass). The GIF plays
+    `start` to the end; with `loop_from` it plays loop_from to the end and then start to loop_from, the same frames
+    in the same loop, but its first frame is the chosen moment."""
     dst_dir.mkdir(parents=True, exist_ok=True)
     ff = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "2"]
     subprocess.run(ff + ["-i", str(src), "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p",
@@ -131,11 +135,17 @@ def media(src: Path, dst_dir: Path, stem: str, gif_width: int, gif_fps: int, ban
                                                                y=12, left=labels[0], right=labels[1]),
                                              encoding="utf-8")
             pre += "subtitles=.labels.ass,"
-    graph = (f"{pre}fps={gif_fps},scale={gif_width}:-2:flags=lanczos,split[a][b];"
+    head, seek = "", ["-ss", f"{start:.3f}"]
+    if loop_from is not None:
+        head = (f"[0:v]trim=start={loop_from:.3f},setpts=PTS-STARTPTS[t1];"
+                f"[0:v]trim=start={start:.3f}:end={loop_from:.3f},setpts=PTS-STARTPTS[t2];"
+                "[t1][t2]concat=n=2:v=1:a=0,")
+        seek = []
+    graph = (f"{head}{pre}fps={gif_fps},scale={gif_width}:-2:flags=lanczos,split[a][b];"
              "[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:"
              "diff_mode=rectangle")
     try:
-        subprocess.run(ff + ["-ss", f"{start:.3f}", "-i", str(src.resolve()), "-filter_complex", graph, "-loop", "0",
+        subprocess.run(ff + seek + ["-i", str(src.resolve()), "-filter_complex", graph, "-loop", "0",
                              str((dst_dir / f"{stem}.gif").resolve())], check=True, cwd=cwd)
     finally:
         if cwd:
@@ -156,6 +166,7 @@ if __name__ == "__main__":
     ap.add_argument("--work", default="demo-work")
     ap.add_argument("--frames", type=float, nargs="*")
     ap.add_argument("--media", help="write the README MP4 + GIF into this folder (e.g. docs)")
+    ap.add_argument("--gif-from", type=float, help="comparison GIF: start the loop at this second (e.g. the twist)")
     ns = ap.parse_args()
     if not ns.video and not (ns.audio and ns.script):
         ap.error("pass --video, or --audio with --script")

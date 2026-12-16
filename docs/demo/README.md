@@ -16,15 +16,15 @@ Everything derived from `kr_narration.flac` (`docs/demo_kr_comparison.*`) carrie
 ## Rebuild
 
 ```bash
-uv sync --extra transcribe            # or --extra cuda on an NVIDIA GPU
+uv sync --extra cuda                  # GPU ASR; --extra transcribe (CPU) shifts some word times slightly
 uv run telop-mcp fonts all            # Black Han Sans, Dela Gothic One, ... (13.2 MB, OFL, user cache)
 mkdir -p demo-work && uv run python scripts/demo_bgm.py demo-work/bgm.wav
 
 # README hero: transcribe_audio -> plan_telop -> render_telop (comparison), driven over stdio by the SDK client
 uv run python scripts/make_demo.py --audio docs/demo/kr_narration.flac --script docs/demo/kr.txt --name kr \
-  --lang ko --preset kr-variety --bgm demo-work/bgm.wav --work demo-work --media docs
+  --lang ko --preset kr-variety --bgm demo-work/bgm.wav --work demo-work --media docs --gif-from 4.6
 uv run python scripts/make_demo.py --audio docs/demo/jp_narration.flac --script docs/demo/jp.txt --name jp \
-  --lang ja --preset jp-variety --bgm demo-work/bgm.wav --work demo-work --media docs
+  --lang ja --preset jp-variety --bgm demo-work/bgm.wav --work demo-work --media docs --gif-from 3.9
 
 # 16:9 clip: self-made footage (Conway's Game of Life from ffmpeg's lavfi `life` source) + the JP narration,
 # then ONE caption_video call with only video_path
@@ -33,12 +33,18 @@ ffmpeg -f lavfi -i "life=s=160x90:r=4:mold=6:ratio=0.07:seed=11:life_color=#ffd2
   -c:a aac -b:a 128k -shortest demo-work/game_clip.mp4
 uv run python scripts/make_demo.py --video demo-work/game_clip.mp4 --name game_16x9 --work demo-work --media docs
 
+# the four-presets still (needs demo-work/kr and demo-work/jp from the runs above)
+uv run python scripts/make_presets.py --work demo-work --out docs/presets.jpg
+
 # social preview
 uv run python scripts/make_social_card.py docs/social-preview.png
 ```
 
 `--media` writes the MP4 (H.264 + AAC, full frame) and a looping GIF (ffmpeg `palettegen` / `paletteuse`) into
-`docs/`. For the comparisons the GIF starts at 0.5 s and keeps rows 0.40-0.88 of the frame, the band that holds all
-caption ink in both demos (measured: 0.48-0.80), with the two halves labelled by libass.
+`docs/`. For the comparisons the GIF keeps rows 0.40-0.88 of the frame, the band that holds all caption ink in
+both demos (measured: 0.48-0.80), with the two halves labelled by libass. It loops over 0.5 s to the end but starts
+at the first twist card (`--gif-from`: 4.6 s KR, 3.9 s JP), so its first frame shows emphasis, not the setup line.
+These commands rebuilt every MP4 and GIF in `docs/` and the social card byte for byte from a fresh clone (Linux,
+ffmpeg 8.0.1, CUDA ASR).
 Each tool call and its arguments are logged to `demo-work/<name>/calls.json`. On this machine the KR run took
 17.1 s, the JP run 9.7 s and the 16:9 run 8.7 s wall (ASR model already cached).
