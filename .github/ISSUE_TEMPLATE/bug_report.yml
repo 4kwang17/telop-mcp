@@ -1,0 +1,40 @@
+name: Bug report
+description: Something renders wrong, a tool call fails, or the output does not match the docs.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The tool or CLI command you ran, with its arguments, and what you got. Paste the tool error text if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `telop-mcp doctor`
+      description: "Run `uvx --from git+https://github.com/4kwang17/telop-mcp telop-mcp doctor` (or `uv run telop-mcp doctor` in a checkout) and paste everything it prints."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: The text involved (for wrong emphasis or line breaks)
+      description: The sentence(s) and the `summary` that plan_telop or caption_video returned. Please do not paste transcripts of TV shows or streams; a sentence you wrote that shows the same problem is ideal.
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and OS
+      placeholder: e.g. Claude Code 2.x on Ubuntu 24.04, Claude Desktop on macOS 15
+  - type: input
+    id: version
+    attributes:
+      label: telop-mcp version
+      description: "`telop-mcp --version`"

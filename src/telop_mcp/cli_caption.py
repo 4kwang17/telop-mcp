@@ -1,6 +1,7 @@
-"""telop-mcp caption: caption a clip from the command line (same code path as the caption_video MCP tool).
+"""burn telop + SFX into your own clip (the caption_video tool, from a terminal)
 
-    python -m telop_mcp.cli_caption clip.mp4 [--script kr.txt] [--preset kr-variety] [--out DIR]
+    telop-mcp caption clip.mp4 [--script kr.txt] [--transcript subs.srt] [--preset kr-variety] [--out DIR]
+    (equivalently: python -m telop_mcp.cli_caption ...)
 """
 
 from __future__ import annotations

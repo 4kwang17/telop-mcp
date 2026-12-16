@@ -47,3 +47,7 @@ dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "gpu: needs a CUDA GPU (deselected in CI)",
+    "network: needs network access (deselected in CI)",
+]

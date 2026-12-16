@@ -1,0 +1,23 @@
+name: Feature request
+description: A preset, SFX, input format, export or rule you would like.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to make, and where does telop-mcp get in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would solve it
+      description: For a new rule, give example sentences (written by you) with the words that should and should not be emphasised. For a new style, a description or a sketch of your own works better than a screenshot of someone else's show.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: e.g. `emphasis` hints, `keywords`, `style_overrides`, editing the plan JSON.

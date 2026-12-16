@@ -37,6 +37,8 @@ uv run python scripts/make_demo.py --video demo-work/game_clip.mp4 --name game_1
 uv run python scripts/make_social_card.py docs/social-preview.png
 ```
 
-`--media` writes the MP4 (H.264 + AAC) and a looping GIF (ffmpeg `palettegen` / `paletteuse`) into `docs/`.
+`--media` writes the MP4 (H.264 + AAC, full frame) and a looping GIF (ffmpeg `palettegen` / `paletteuse`) into
+`docs/`. For the comparisons the GIF starts at 0.5 s and keeps rows 0.40-0.88 of the frame, the band that holds all
+caption ink in both demos (measured: 0.48-0.80), with the two halves labelled by libass.
 Each tool call and its arguments are logged to `demo-work/<name>/calls.json`. On this machine the KR run took
 17.1 s, the JP run 9.7 s and the 16:9 run 8.7 s wall (ASR model already cached).

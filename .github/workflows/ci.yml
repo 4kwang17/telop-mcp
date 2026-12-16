@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg (with libass) and a CJK font
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg fonts-noto-cjk
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen
+      - name: Lean tests (no GPU, no network)
+        run: TELOP_FONT_CACHE="$RUNNER_TEMP/telop-fonts" uv run pytest -q -m "not gpu and not network"
+      - name: Doctor (self-test render)
+        run: TELOP_FONT_CACHE="$RUNNER_TEMP/telop-fonts" uv run telop-mcp doctor

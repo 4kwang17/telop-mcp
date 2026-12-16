@@ -87,21 +87,59 @@ async def main(a) -> None:
     (work / "calls.json").write_text(json.dumps(calls, ensure_ascii=False, indent=1), encoding="utf-8")
     print(plan["summary"])
     if a.media:
-        media(Path(out["files"]["comparison_mp4"]), Path(a.media), f"demo_{a.name}_comparison", 720, 15)
+        # the GIF keeps the caption band (rows 0.40-0.88 of the frame; all caption ink of both demos lies in
+        # 0.48-0.80) so the telop reads larger at README width; the MP4 keeps the full frame and the sound
+        media(Path(out["files"]["comparison_mp4"]), Path(a.media), f"demo_{a.name}_comparison", 830, 15,
+              band=(0.40, 0.88), labels=("flat Whisper-style burn-in (replica)", "telop-mcp"), start=0.5)
 
 
-def media(src: Path, dst_dir: Path, stem: str, gif_width: int, gif_fps: int) -> None:
-    """README copies of a rendered video: <stem>.mp4 (H.264 + AAC, faststart) and a looping <stem>.gif."""
+LABELS_ASS = """[Script Info]
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: L,Noto Sans CJK KR,{fs},&H00FFFFFF,&H00FFFFFF,&H50000000,&H50000000,1,0,0,0,100,100,0,0,3,6,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,9:00:00.00,L,,0,0,0,,{{\\pos({x1},{y})}}{left}
+Dialogue: 0,0:00:00.00,9:00:00.00,L,,0,0,0,,{{\\pos({x2},{y})}}{right}
+"""
+
+
+def media(src: Path, dst_dir: Path, stem: str, gif_width: int, gif_fps: int, band: tuple | None = None,
+          labels: tuple | None = None, start: float = 0.0) -> None:
+    """README copies of a rendered video: <stem>.mp4 (full frame, H.264 + AAC, faststart) and a looping <stem>.gif,
+    optionally cropped to a band of rows (fractions of the height) and labelled per half (libass)."""
     dst_dir.mkdir(parents=True, exist_ok=True)
     ff = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "2"]
     subprocess.run(ff + ["-i", str(src), "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p",
                          "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(dst_dir / f"{stem}.mp4")],
                    check=True)
-    graph = (f"fps={gif_fps},scale={gif_width}:-2:flags=lanczos,split[a][b];"
+    pre, cwd = "", None
+    if band:
+        w, h = (int(x) for x in subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of",
+             "csv=p=0", str(src)], capture_output=True, text=True, check=True).stdout.strip().split(","))
+        y0, ch = int(h * band[0]) // 2 * 2, int(h * (band[1] - band[0])) // 2 * 2
+        pre += f"crop={w}:{ch}:0:{y0},"
+        if labels:
+            cwd = dst_dir.resolve()
+            (cwd / ".labels.ass").write_text(LABELS_ASS.format(w=w, h=ch, fs=max(14, ch // 18), x1=14, x2=w // 2 + 14,
+                                                               y=12, left=labels[0], right=labels[1]),
+                                             encoding="utf-8")
+            pre += "subtitles=.labels.ass,"
+    graph = (f"{pre}fps={gif_fps},scale={gif_width}:-2:flags=lanczos,split[a][b];"
              "[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:"
              "diff_mode=rectangle")
-    subprocess.run(ff + ["-i", str(src), "-filter_complex", graph, "-loop", "0", str(dst_dir / f"{stem}.gif")],
-                   check=True)
+    try:
+        subprocess.run(ff + ["-ss", f"{start:.3f}", "-i", str(src.resolve()), "-filter_complex", graph, "-loop", "0",
+                             str((dst_dir / f"{stem}.gif").resolve())], check=True, cwd=cwd)
+    finally:
+        if cwd:
+            (cwd / ".labels.ass").unlink(missing_ok=True)
     for f in (f"{stem}.mp4", f"{stem}.gif"):
         print(f"-- {dst_dir / f}: {(dst_dir / f).stat().st_size / 1e6:.2f} MB")
 

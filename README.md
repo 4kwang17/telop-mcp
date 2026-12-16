@@ -1,30 +1,42 @@
 # telop-mcp
 
-Korean and Japanese variety-show **telop** (emphasis captions) and **SFX auto-direction** as an MCP server.
-Your model reads the transcript and decides what to stress. telop-mcp turns those decisions into animated `.ass`
-captions, a timed SFX track, Remotion props and a CapCut-friendly bundle. When the model gives no direction,
-built-in deterministic rules choose for it.
+Korean and Japanese variety-show captions (**telop**) with timed sound effects, for any MCP client: your model
+directs, telop-mcp renders, locally and for free.
 
-**Korean.** Left: plain sentence captions from Whisper. Right: telop-mcp. ([MP4 with sound](docs/demo_kr_comparison.mp4))
+![Korean demo: a flat Whisper-style burn-in (left) next to telop-mcp (right)](docs/demo_kr_comparison.gif)
 
-![Korean demo: plain Whisper captions vs telop](docs/demo_kr_comparison.gif)
+Left: a flat Whisper-style burn-in, drawn by telop-mcp itself for comparison (white text, thin outline, the
+[auto-subtitle](https://github.com/m1guelpf/auto-subtitle) look). Right: telop-mcp. The GIF shows the caption band of
+two 9:16 frames; **[watch the full frames with the SFX track and ducked BGM (MP4)](docs/demo_kr_comparison.mp4).**
 
-**Japanese, same pipeline.** ([MP4 with sound](docs/demo_jp_comparison.mp4))
-
-![Japanese demo: plain Whisper captions vs telop](docs/demo_jp_comparison.gif)
-
-**What produced these:** one prompt to an MCP client. In the demo, [`scripts/make_demo.py`](scripts/make_demo.py)
-played the client and made the same calls over stdio with the official MCP SDK:
-
-> *"Caption kr_narration.wav as a Korean variety short. The script is in kr.txt. Add SFX and render a plain-vs-telop comparison."*
-
-```text
-transcribe_audio {"audio_path": "kr_narration.wav", "language": "ko"}            # faster-whisper medium, CUDA
-plan_telop      {"transcript": "whisper.json", "script": "<kr.txt>", "audio_path": "kr_narration.wav"}
-render_telop    {"plan": <plan>, "audio_path": "kr_narration.wav", "bgm_path": "bgm.wav", "comparison": true}
+```bash
+# once: install and self-test (53 s here with an empty uv cache; Claude Code waits only 30 s for a server)
+uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor
+# then register it
+claude mcp add telop -- uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
 ```
 
-`plan_telop` returned this summary. Words in `[word:category+strength]` are emphasised; `s*` lines are SFX cues:
+Then ask your client something like *"Caption ~/clips/take3.mp4 as a Korean variety short."*: the server's
+instructions point the model at `caption_video`, which needs only the clip's path.
+
+<details>
+<summary>What produced the clip above</summary>
+
+[`scripts/make_demo.py`](scripts/make_demo.py) started the server and made these calls over stdio with the official MCP
+SDK client, the way an MCP host would (no Claude session was involved). The inputs are in [`docs/demo/`](docs/demo).
+
+```bash
+uv run python scripts/make_demo.py --audio docs/demo/kr_narration.flac --script docs/demo/kr.txt --name kr \
+  --lang ko --preset kr-variety --bgm demo-work/bgm.wav --media docs
+```
+
+```text
+transcribe_audio {"audio_path": "kr_narration.flac", "language": "ko"}           # faster-whisper medium, CUDA
+plan_telop      {"transcript": "whisper.json", "script": "<kr.txt>", "audio_path": "kr_narration.flac"}
+render_telop    {"plan": <plan>, "audio_path": "kr_narration.flac", "bgm_path": "bgm.wav", "comparison": true}
+```
+
+`plan_telop` returned this summary. `[word:category+strength]` marks an emphasised word; `s*` lines are SFX cues:
 
 ```text
   c3   4.26-  6.90  [근데:twist3] [알고:twist3] [보니:twist3] / [일등:number3] [당첨!:success3]
@@ -39,92 +51,131 @@ render_telop    {"plan": <plan>, "audio_path": "kr_narration.wav", "bgm_path": "
 duck  10.94- 12.68  -20 dB  long silence: drop the BGM so the pause lands
 ```
 
-The four presets on the same moment: `kr-variety`, `kr-reaction`, `jp-variety`, `jp-anime-impact`:
-
-![presets](docs/presets.jpg)
-
-## Why
-
-Most short-video caption tools come from English workflows: Whisper segments, every sentence in the same white text.
-Korean and Japanese shorts hold viewers with something else. A twist word turns red and bounces, a price slams in
-with a ding, and an awkward pause gets crickets plus a `(정적)` / `シーン…` card. telop-mcp does that direction
-from a transcript. Your MCP client's model can override any of its choices.
+Whisper heard `1등` and `20억원` and dropped every `!`. Passing the script brought back `일등 당첨!` and `이십억 원!`,
+and the `!` marks feed the emphasis rules. The display fonts (Black Han Sans, Dela Gothic One) were fetched with
+`telop-mcp fonts all`.
+</details>
 
 ## What it does
 
-- **Inputs.** faster-whisper or whisperX JSON with word timestamps, SRT, WebVTT (inline word timestamps are used),
-  a plain script with audio (timed by silence detection), or a script alone (timed by reading rate). With the
-  `[transcribe]` extra it runs faster-whisper locally.
-- **Script alignment.** When you pass both a transcript and the script, the script's text and punctuation replace
-  the ASR text, and the ASR timing is kept. In the demo, Whisper dropped every `!` and wrote `1등`/`20억원`. The
-  script brought back `일등 당첨!` and `이십억 원!`, and the `!` marks feed the emphasis rules.
-- **Speech-aware timing.** Each word is trimmed to the speech it overlaps, using ffmpeg `silencedetect`. Whisper
-  tends to stretch the last word of a segment into the next pause; trimming it exposes the silence.
-- **Language analysis.** Korean is split into eojeol and tagged with kiwipiepy morphemes. Japanese is split into
-  bunsetsu built from fugashi + unidic-lite tokens.
-- **Emphasis rules** (regex lexicons plus POS, all listed by `list_styles`):
+- **Your clip in, captioned clip out.** `caption_video` probes the clip, transcribes it locally, plans the telop at the
+  clip's own size (portrait, square, or a lower third on landscape), and burns telop + timed SFX over its own frames
+  and sound. It keeps the displayed size, the exact frame rate (29.97 stays 30000/1001) and the frame count.
+- **Language-aware.** Korean is split into eojeol with kiwipiepy morphemes; Japanese into bunsetsu from fugashi +
+  UniDic. Lines break after particles and endings, a number stays with its counter (`이십억 원`), a Japanese
+  particle stays with its word.
+- **Directed by your model.** Every decision is a parameter: `emphasis` hints (word, category, strength, colours,
+  scale, animation, SFX), extra `sfx_cues`, `keywords`, `style_overrides`, or an edit of the plan JSON. When the
+  model gives no direction, deterministic rules decide.
+- **Variety-show idiom.** A twist word turns red and bounces, a price slams in with a ding after a drum roll, a
+  letdown flips down with a crash, and a long pause gets crickets, a `(정적)` / `シーン…` card and a BGM duck.
+- **Script alignment.** Pass the script with an ASR transcript: its text and punctuation replace the ASR text while
+  the ASR word timing is kept.
+- **Outputs.** Animated `.ass` (layered double outlines, `\t` bounces, flashes, wiggle, 3D flip), `sfx.wav` +
+  `cues.json`, a burned MP4, a plain-vs-telop comparison, a transparent overlay (VP9 `.webm` or ProRes 4444 `.mov`),
+  Remotion props, and a CapCut import bundle.
+- **No keys, no LLM calls, no paid APIs** inside the server. 12 SFX synthesised with numpy (CC0).
 
-  | category | examples | default style (kr-variety) | default SFX |
-  |---|---|---|---|
-  | twist | 근데, 사실, 알고 보니 / 実は, まさか, なんと | red, bounce | scratch (KR) / ズーン (JP) |
-  | exclaim | 대박, 미쳤다, 헐 / ヤバい, マジ, すごい | pink, bounce + wiggle | 띠용 boing (ドドン in jp-anime-impact) |
-  | number | 20억 원, 1등 / 三千円 (money is strength 3) | red, slam + white flash | ding; drum roll before a big reveal |
-  | failure | 망했다, 실패 / 終わった, 普通 | pale blue, flips down | 와장창 crash |
-  | success | 당첨, 합격 / 優勝, 最高 | mint, pop + flash | キラキラ sparkle |
-  | laugh | ㅋㅋㅋ, 하하 / www, 笑 | lime, wiggle | pop |
-  | elongation | 진짜아아, すごーい, !!! | orange, stretch | whoosh |
-  | question / shout | sentence ends in ? / ! | tilt / bounce | pop / none |
-  | long pause (≥1.2 s) | | `(정적)` / `シーン…` card | crickets + BGM duck |
+## Gallery
 
-- **9:16 line breaking.** A dynamic program over word units chooses break points. Lines may break after
-  particles, endings and punctuation. A determiner or adnominal ending stays with its noun, a number stays with
-  its counter (`이십억 원`), and a Japanese particle stays with its word. Emphasised words count at their larger
-  size when line width is measured.
-- **Two-step API.** `plan_telop` returns an editable plan JSON: cards, lines, word tokens with emphasis and the
-  concrete style of each word, SFX cues with reasons, and duck windows. `render_telop` renders whatever plan it is
-  given.
-- **Outputs.**
-  - `telop.ass`: layered double outlines, `\t` scale bounces, pop-in `\move`, colour flashes, wiggle, 3D flip, glow.
-  - `sfx.wav` and `cues.json`.
-  - `remotion/timeline.json` with its assets, for the bundled Remotion component.
-  - `capcut/` (see the CapCut section).
-  - Optional `preview.mp4`: libass burn-in plus a mix of narration, SFX and BGM. The BGM is sidechain-ducked
-    under the voice and dropped during silences.
-  - Optional `comparison.mp4`: plain captions next to the telop.
-  - Optional transparent overlay (`.webm` with VP9 alpha, or ProRes 4444 `.mov`).
-- **SFX library.** 12 sounds synthesised by [`sfx_synth.py`](src/telop_mcp/sfx_synth.py) with numpy and released
-  under **CC0**: boing (띠용), whoosh, pop, ding, crash (와장창), scratch, crickets (정적), dodon (ドドン taiko),
-  zun (ズーン low drop), sparkle (キラキラ), drumroll, dundun (뚜둥). Pass `sfx_dir` to add your own sounds;
-  a file named like a built-in sound replaces it.
+**Your own 16:9 clip, one call.** Footage: Conway's Game of Life from ffmpeg's `lavfi` source, made for this demo,
+with the Japanese narration. ([MP4 with sound](docs/demo_game_16x9.mp4))
 
-No network calls, no paid APIs and no LLM calls happen inside the server. Your MCP client's model does the
-judging.
+![A 16:9 clip captioned by one caption_video call](docs/demo_game_16x9.gif)
+
+```text
+caption_video {"video_path": "game_clip.mp4"}
+→ 1280x720 @ 30000/1001 in and out, 356 of 356 frames; 6.2 s for an 11.9 s clip (5.0 s of it local ASR on CUDA)
+  c2   3.58-  5.58  [実は:twist3] [なんと:twist3] [3000円!:number3]
+  c3   5.58-  6.93  [マジで:exclaim3] [ヤバい!:exclaim3]
+  q1   6.98-  8.44  シーン…
+  c4   8.46-  9.64  [でも、:twist2]
+  c5   9.64- 11.20  味は [普通でした:failure2]
+```
+
+**Directing it.** The model read that summary and called again. The transcript was cached, so the second call took
+1.2 s:
+
+```json
+caption_video {"video_path": "game_clip.mp4",
+  "emphasis": [{"text": "普通でした", "category": "failure", "strength": 3, "sfx": "dodon",
+                "reason": "the punchline: make the letdown land"},
+               {"text": "でも", "category": "none"}],
+  "sfx_cues": [{"sfx": "whoosh", "at_text": "ラーメン", "offset": -0.15}]}
+```
+
+```text
+transcript_reused: true
+  c4   8.46-  9.64  でも、
+  c5   9.64- 11.20  味は [普通でした:failure3]
+  s1   0.39  sfx whoosh (-5.5 dB)  caller cue
+  s6  10.24  sfx dodon (-2.5 dB)  failure: '普通でした' (the punchline: make the letdown land)
+```
+
+**Japanese, same pipeline** (`jp-variety`). ([MP4 with sound](docs/demo_jp_comparison.mp4))
+
+![Japanese demo: flat burn-in vs telop](docs/demo_jp_comparison.gif)
+
+**Four presets on the same moment:** `kr-variety`, `kr-reaction`, `jp-variety`, `jp-anime-impact`.
+
+![presets](docs/presets.jpg)
+
+More prompts that map onto the tools:
+
+> *"Here is the whisperX JSON of our two-person podcast clip (diarized). Make Korean variety captions, give 민수
+> (SPEAKER_00) yellow edges and 지아 (SPEAKER_01) sky blue, and render it over clip.mp4."*
+> ([transcript inputs](docs/features/transcript-inputs.md))
+
+> *"Caption this narration with jp-anime-impact, don't stress the questions, and give me a transparent overlay
+> for my editor."* (`preset`, `disable_rules: ["question"]`, `overlay: "prores"`)
+
+The first prompt uses `style_overrides: {"speakers": {"SPEAKER_00": {"name": "민수", "color": "#FFE45C"}}}`; these
+two prompts are illustrations of the parameters, not recorded sessions.
 
 ## Quickstart
 
-Requirements:
+**1. Requirements.**
 
-- Python 3.12 or 3.13. `uv` handles this for you.
-- `ffmpeg` built with libass (most distro builds are).
-- fontconfig and a CJK font. Noto Sans CJK works. Better fonts are listed under Fonts below.
+- [uv](https://docs.astral.sh/uv/): `curl -LsSf https://astral.sh/uv/install.sh | sh` (macOS/Linux) or
+  `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"` (Windows). `uvx` installs from GitHub, so it also
+  needs `git`.
+- ffmpeg **with libass**. Linux: `sudo apt install ffmpeg fonts-noto-cjk` (Debian/Ubuntu builds include libass).
+  macOS: `brew install ffmpeg-full` (the core `ffmpeg` formula has no libass). Windows: `winget install Gyan.FFmpeg`.
+  On macOS and Windows a bundled ffmpeg with libass (imageio-ffmpeg) is installed anyway and used when needed
+  (untested on those systems); on Linux, add it with the `[ffmpeg]` extra.
 
-Run the server directly from GitHub:
+**2. Pre-warm once.** The first run downloads and builds the environment, including two dictionary packages of
+146 MB. Here, with a fresh uv cache, that took **53 s** (1.7 GB cache) for the `[transcribe]` install; an earlier
+run on a slower connection took 175 s. Claude Code gives a server 30 s to start, so run the doctor first:
 
 ```bash
-uvx --from git+https://github.com/4kwang17/telop-mcp telop-mcp
-# with local transcription (faster-whisper):
-uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
-# NVIDIA GPU transcription on Linux (pulls the CUDA 12 cuBLAS/cuDNN wheels):
-uvx --from "telop-mcp[cuda] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
+uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor
 ```
 
-**Claude Code**
+It checks ffmpeg/libass, fonts and transcription, renders a 3 s self-test clip, prints its path and ends with `OK`
+or a one-line fix. Afterwards the server starts in about 0.4 s. (Alternatively start Claude Code with a longer
+timeout: `MCP_TIMEOUT=300000 claude`.)
+
+**3. Optional display fonts** (13.2 MB, SIL OFL, into your user cache, never into a repo):
+
+```bash
+uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp fonts all
+```
+
+Without them the presets fall back to Noto Sans CJK (Linux) or the OS's own CJK fonts. Your model can also call
+`fetch_fonts`.
+
+**4. Add it to your client.** Use the same `--from` spec as in step 2 so uv reuses the warm environment.
+Replace `[transcribe]` with `[cuda]` for NVIDIA GPU transcription on Linux, or drop it if you always pass
+transcripts or scripts.
+
+Claude Code:
 
 ```bash
 claude mcp add telop -- uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp
 ```
 
-**Claude Desktop** (`claude_desktop_config.json`)
+Claude Desktop (`claude_desktop_config.json`) and Cursor (`~/.cursor/mcp.json`):
 
 ```json
 {
@@ -137,140 +188,250 @@ claude mcp add telop -- uvx --from "telop-mcp[transcribe] @ git+https://github.c
 }
 ```
 
-Optional environment variable: `TELOP_GPU_LOCK=/path/to/gpu.lock` makes CUDA transcription hold an exclusive `flock`
-on that file. Use it when other GPU jobs share the card.
+Cursor one-click: [install telop in Cursor](https://cursor.com/install-mcp?name=telop&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJ0ZWxvcC1tY3BbdHJhbnNjcmliZV0gQCBnaXQraHR0cHM6Ly9naXRodWIuY29tLzRrd2FuZzE3L3RlbG9wLW1jcCIsInRlbG9wLW1jcCJdfQ%3D%3D).
+VS Code:
+
+```bash
+code --add-mcp '{"name":"telop","type":"stdio","command":"uvx","args":["--from","telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp","telop-mcp"]}'
+```
+
+These snippets follow each client's documented format. The server itself was tested over stdio with the official MCP
+SDK client, including when installed by `uvx`; it was not attached to Claude Code, Claude Desktop, Cursor or VS Code
+during testing.
+
+**From a terminal**, without an MCP client:
+
+```bash
+uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp caption clip.mp4
+# -> clip.telop/clip.telop.mp4, telop.ass, sfx.wav, cues.json, plan.json, capcut/
+```
 
 ## Tools
 
 | tool | what it does | returns |
 |---|---|---|
-| `plan_telop` | transcript / script / audio → plan. Takes `emphasis` hints (word, category, strength, colours, scale, animations, sfx), `sfx_cues`, `keywords`, `disable_rules`, `emphasis_density`, `sfx_density`, `style_overrides`, canvas size, line limits, pre-roll | `plan`, `plan_path`, `summary`, `stats` |
-| `render_telop` | plan → `telop.ass`, `sfx.wav`, `cues.json`, `remotion/`, `capcut/`; optional `preview.mp4`, `comparison.mp4`, overlay; background `auto` / `plain:#hex` / image or video path; optional BGM with ducking | file paths, font used, ffprobe metadata |
+| `caption_video` | your clip → burned telop + SFX at its own size, rate and length; local ASR when needed (cached); optional `script`, `transcript`, `emphasis`, `sfx_cues`, `style_overrides` | JSON (paths, `summary`, stats, timings, `plan_path`, `transcript_reused`) + up to 3 stills |
+| `plan_telop` | transcript / script / audio → an editable plan: cards, lines, word tokens with emphasis and style, SFX cues with reasons, duck windows, layout. Takes `emphasis`, `sfx_cues`, `keywords`, `disable_rules`, densities, `style_overrides`, canvas size, line limits | `summary`, `stats`, `plan_path`, and the plan inline when its JSON is at most 20,000 chars |
+| `render_telop` | plan (or `plan_path`) → `telop.ass`, `sfx.wav`, `cues.json`, `remotion/`, `capcut/`; optional preview MP4, comparison MP4, `overlay` (`webm` / `prores`); background `auto` / `plain:#hex` / image / video; optional BGM with ducking; `font`, `fonts_dir`, `sfx_dir` | file paths, the font actually used, media metadata |
 | `preview_frames` | stills from a render | MCP image content + PNG paths |
-| `list_styles` | presets (with the font actually found on this machine), categories, rule lexicons, animations, SFX library | JSON |
+| `list_styles` | presets with the font found on this machine, categories, rule lexicons and guards, animations, SFX library | JSON |
 | `transcribe_audio` | local faster-whisper with word timestamps; tries CUDA, falls back to CPU | faster-whisper JSON path, text |
+| `fetch_fonts` | downloads the OFL display fonts the presets name (sha256-checked) into the user cache | cache folder, one entry per font |
 
-### Directing the plan
+**Accepted transcripts:** faster-whisper JSON, whisperX JSON (diarized or not), ElevenLabs Scribe JSON as cached by
+[video-use](https://github.com/browser-use/video-use), SRT, WebVTT (inline word timestamps are used), or a plain
+script (timed by silence detection with audio, or by reading rate without). Script lines may start with a speaker
+(`A:`, `민수:`, `ボケ：`); each speaker gets its own edge colour and a card never mixes speakers.
 
-```json
-plan_telop {
-  "transcript": "whisper.json",
-  "script": "근데 이거 진짜 맛있다!",
-  "emphasis": [
-    {"text": "근데", "category": "none"},
-    {"text": "맛있다", "category": "success", "strength": 3, "fill": "#00FFAA", "anim": ["slam", "flash"], "sfx": "dodon"}
-  ],
-  "sfx_cues": [{"sfx": "whoosh", "at_text": "이거", "offset": -0.2}],
-  "style_overrides": {"font_size": 110, "categories": {"number": {"fill": "#00E5FF"}}}
-}
-```
+**CLI:** `telop-mcp` (the stdio server), `telop-mcp doctor`, `telop-mcp fonts [ko|ja|all]`,
+`telop-mcp caption clip.mp4`, `telop-mcp --version`.
 
-You can also edit the returned plan directly before calling `render_telop`: change a card's text or time, a word's
-`style`, or the `sfx_cues` and `ducks`.
+Optional environment: `TELOP_GPU_LOCK=/path/to/gpu.lock` makes CUDA transcription hold an exclusive `flock` on that
+file (for shared GPUs); `TELOP_FFMPEG` picks an ffmpeg; `TELOP_FONT_CACHE` moves the font cache.
+
+## How it decides what to stress
+
+Without hints, a small set of lexicon + part-of-speech rules picks the words. They are listed by `list_styles`.
+
+| category | examples | default look (kr-variety) | default SFX |
+|---|---|---|---|
+| twist | 근데 알고 보니, 사실 / 実は, まさか, なんと (a lone sentence-initial 근데 / でも only with a payoff) | red, bounce | scratch (KR) / ズーン (JP) |
+| exclaim | 대박, 미쳤다, 헐 / ヤバい, マジ, すごい | pink, bounce + wiggle | 띠용 boing (ドドン in jp-anime-impact) |
+| number | 20억 원, 1등 / 三千円 (money is strength 3; clock times, dates, ages are not news) | red, slam + white flash | ding; drum roll before a big reveal |
+| failure | 망했다, 실패 / 終わった, 普通でした | pale blue, flips down | 와장창 crash |
+| success | 당첨, 합격 / 優勝, 最高 | mint, pop + flash | キラキラ sparkle |
+| laugh | ㅋㅋㅋ, 하하 / www, 笑 | lime, wiggle | pop |
+| elongation | 진짜아아, すごーい, !!! | orange, stretch | whoosh |
+| question / shout | sentence ends in ? / ! | tilt / bounce | pop / none |
+| long pause (≥1.2 s) | | `(정적)` / `シーン…` card | crickets + BGM duck |
+
+**How good are the defaults?** On 157 held-out Korean and Japanese sentences, written and labelled for this repo
+before the rules were changed, emphasis precision is **89.5%** and SFX-cue precision **86.1%** (0.1.0: 53.4% and
+48.1%), with recall unchanged at 88.7%. One person wrote the sentences and the rules, so treat this as a check of
+known traps (普通に, 落ち着く, 終わってから, 10분만, -으면), not of real broadcast speech.
+Details: [docs/features/rules-precision.md](docs/features/rules-precision.md). Irony and context are your model's
+job, through `emphasis` hints.
+
+## Performance
+
+Measured on one Linux desktop (20 cores, RTX 5070, ffmpeg 8) at a load average of 1-5. Times depend on the machine
+and its load.
+
+| job | wall time |
+|---|---|
+| `render_telop` of the 16.8 s README hero: preview + comparison + BGM | 6.5 s |
+| `caption_video`, 11.9 s 1280x720 clip, first call (local ASR 5.0 s on CUDA) | 6.2 s |
+| the same clip, directed second call (transcript reused) | 1.2 s |
+| `caption_video`, 68 s 1920x1080 @ 29.97 clip: CUDA ASR / CPU ASR / repeat call | 22.2 s / 30.1 s / 14.0 s |
+| cold `uvx ... [transcribe] ... telop-mcp doctor` with an empty uv cache | 53.1 s |
+| server start once installed (`initialize` over stdio) | 0.4 s |
+| full test suite (62 tests) | 9.6 s |
+
+MCP hosts limit how long a tool call may run; those limits were not measured. For long clips, use
+`telop-mcp caption` from a terminal.
+
+## Why this exists
+
+Korean and Japanese shorts lean on telop: the twist word turns red, the price slams in, the awkward pause gets
+crickets. Many open caption pipelines burn the same white sentence for everything; several tools do emphasise single
+words (below). telop-mcp's claim is the combination: among the tools we could find, it is the only
+MIT-licensed, local, no-API-key pipeline that applies Korean/Japanese morphology-aware line breaking plus rule-based
+per-word emphasis and timed SFX to a transcript, with every choice overridable by the calling model over MCP. Each
+piece on its own exists elsewhere:
+
+| project | stars | licence | what it is (from its README) |
+|---|---:|---|---|
+| [auto-subtitle](https://github.com/m1guelpf/auto-subtitle) | 2,303 | MIT | one command: Whisper subtitles generated and burned into a video (the flat style our comparison imitates) |
+| [short-video-maker](https://github.com/gyoridavid/short-video-maker) | 1,542 | MIT | short videos for TikTok / Reels / Shorts over MCP and REST; its README says the voiceover is English only |
+| [pycaps](https://github.com/francozanardi/pycaps) | 238 | MIT | animated subtitles with Python and CSS templates; animations and effects including sound effects |
+| [tscaps](https://github.com/francozanardi/tscaps) | 156 | AGPL-3.0 | browser video editor for animated captions; an agent drives it through its local MCP server; on-device Whisper, music and SFX placed on words |
+| [MakeMyClip editor](https://github.com/MakeMyClip/editor) | 108 | MIT | AI video editor for MCP clients: silence and retake removal, local whisper.cpp, captions with word highlight, export to Final Cut Pro / Resolve / Premiere |
+| [CapForge](https://github.com/FRSname/CapForge) | 49 | MIT | subtitle generator with word-by-word alignment and styled rendering, plus an MCP server for Claude Desktop / Code |
+| Submagic, Vrew | | commercial | hosted / desktop editors with word emphasis |
+
+Stars, licences and descriptions from the GitHub API and each README on 2026-12-17. Of these READMEs, only
+MakeMyClip's mentions Korean or Japanese (its word highlight supports those scripts). None of these tools was run
+here, so this table does not compare output quality. If you need an editable NLE timeline, MakeMyClip exports one and
+telop-mcp does not.
 
 ## Exports
 
-**ASS.** Plays in mpv/VLC and in Aegisub. ffmpeg can burn it in: `ffmpeg -i in.mp4 -vf subtitles=telop.ass out.mp4`.
-Editors that import ASS without libass may drop the animations.
+- **ASS.** Plays in mpv/VLC and Aegisub; burn it in with `ffmpeg -i in.mp4 -vf subtitles=telop.ass out.mp4`. The
+  animations are ASS override tags that libass renders. Expect video editors (Premiere, Resolve, CapCut) to drop
+  them (none was tested here), so for an editor use the burned MP4 or the transparent overlay.
+- **Overlay.** `render_telop` with `overlay: "webm"` (VP9 with alpha) or `"prores"` (ProRes 4444 `.mov`): the fully
+  animated telop on a transparent background. Alpha was checked by compositing with ffmpeg only.
+- **Remotion.** [`remotion/`](remotion) holds a component that plays `remotion/timeline.json` with the same
+  keyframes, the video or image background, the SFX track and the BGM with its duck windows:
 
-**Remotion.** [`remotion/`](remotion) contains a small component that plays `timeline.json`, with the same keyframes
-as the ASS. To use it:
+  ```bash
+  cd remotion && npm install
+  npx remotion render src/index.ts Telop out.mp4 \
+    --props=<render dir>/remotion/timeline.json --public-dir=<render dir>/remotion
+  # Remotion downloads its own headless Chrome; to use an installed one add --browser-executable=/usr/bin/google-chrome
+  ```
 
-```bash
-cd remotion && npm install
-npx remotion render src/index.ts Telop out.mp4 \
-  --props=<render dir>/remotion/timeline.json --public-dir=<render dir>/remotion
-# Remotion downloads its own headless Chrome; to use an installed one add --browser-executable=/usr/bin/google-chrome
-```
+  Remotion text is about 1.4x larger than the libass render (CSS sizes a font by its em, libass by its line height),
+  and the preview's voice-keyed BGM compression is not reproduced.
+- **CapCut.** Recent CapCut desktop builds store drafts encrypted and change the schema between releases
+  ([pyCapCut](https://github.com/GuanYixuan/pyCapCut)), so telop-mcp writes an import bundle instead of a draft:
+  `capcut/telop.srt` (one cue per card, unstyled), the timed `sfx.wav`, `cues.csv` + `sfx/`, and the overlay when
+  requested. CapCut import was not tested.
 
-The text is not the same size as in the ASS render. libass sizes a font by its line height, while CSS sizes it by
-its em. With Noto Sans CJK, the Remotion text is therefore about 1.4× larger. Lines that are estimated to be too wide
-are shrunk by the same factor in both. The CSS-stroke edges are also a little heavier.
+## FAQ
 
-**CapCut.** Recent CapCut desktop and JianYing builds save their own `draft_content.json` in a non-plaintext
-(encrypted) form. The draft schema also changes between releases, as documented by
-[pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft) and [pyCapCut](https://github.com/GuanYixuan/pyCapCut).
-pyCapCut reports that CapCut 8.2–9.5 still opens plaintext drafts it generates. We could not test CapCut here, so
-telop-mcp does **not** write a draft. It writes `capcut/` instead:
+**Does it call an LLM or need an API key?** No. Your MCP client's model reads the `summary` and passes direction
+back as parameters. Without direction, the rules decide.
 
-- `telop.srt`: one cue per card, for *Text → Local captions → Import*.
-- `sfx.wav`: the full, already-timed SFX track. Drop it at 00:00.
-- `cues.csv` and `sfx/`: every cue and its sound file, for placing sounds by hand.
-- With `overlay="prores"` or `"webm"`: the fully animated telop on a transparent background.
+**Does it use the network?** Only to install, when you run `fetch_fonts` / `telop-mcp fonts`, and when the first
+transcription downloads a Whisper model from Hugging Face. Rendering never downloads anything.
 
-## Fonts
+**Other languages?** Korean and Japanese only. Text in another language is planned as Korean, so its emphasis
+rules do not mean much.
 
-No fonts are bundled. Each preset uses the first family installed from its list. If none of them is present, it
-falls back to **Noto Sans CJK**, which is what the demo above used. These free fonts (SIL OFL) give a stronger
-variety look. Install them from Google Fonts, or pass a folder as `fonts_dir`:
+**My own fonts and sounds?** `font` / `fonts_dir` pick the typeface (they now win over the preset's stack).
+`sfx_dir` adds sounds; a file named like a built-in sound replaces it.
 
-- Korean: [Black Han Sans](https://fonts.google.com/specimen/Black+Han+Sans), [Do Hyeon](https://fonts.google.com/specimen/Do+Hyeon)
-- Japanese: [Dela Gothic One](https://fonts.google.com/specimen/Dela+Gothic+One), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), [Mochiy Pop One](https://fonts.google.com/specimen/Mochiy+Pop+One)
+**macOS / Windows?** Expected to work but not run: see Limitations.
+
+**Why is the Korean demo audio non-commercial?** It was synthesised with Raon-Speech-9B, whose licence is
+CC-BY-NC-4.0. The code is MIT; see License notes.
 
 ## Limitations
 
-- The rules are lexicon and POS heuristics. They catch the common markers and miss irony and context; that part is
-  the calling model's job, through `emphasis` hints.
-- Line width is estimated from character classes, not measured from the font. An unusual font can make a line
-  wider or narrower than planned. libass does not wrap lines on its own here (WrapStyle 2), and lines that are
-  estimated to be too wide are scaled down.
-- When only a script and audio are given, sentence timing is spread over the detected speech regions, which is
-  approximate. Word timestamps from an ASR give much better timing.
-- Japanese ASR words are often single characters. Pass the script so the captions get real text and punctuation.
-- Transcription was verified with `Systran/faster-whisper-medium` on CUDA (RTX 5070, through the `[cuda]` wheels)
-  and on CPU. Other models, including kotoba-whisper-v2.0-faster for Japanese, should work as faster-whisper models
-  but were not tested.
-- Remotion output was checked with `remotion still` and one full `remotion render` of an 8.6 s Japanese clip
-  (video plus audio). It was not compared frame by frame with the ASS render. CapCut import was not tested. Overlay
-  alpha was checked with ffmpeg compositing only.
-- The SFX are procedural. They give the variety-show idiom, not studio-library quality. Add your own with `sfx_dir`.
+- **Linux only, verified.** Nothing was run on macOS or Windows. Their support rests on the configure strings of the
+  bundled imageio-ffmpeg builds (`--enable-libass --enable-fontconfig`) and on unit tests of the OS font-folder scan
+  and the Windows lock.
+- **No real MCP host was attached.** All tests and demos used the official SDK client over stdio.
+- **Footage was synthetic.** `caption_video` was measured on lavfi test patterns and the Game-of-Life clip above,
+  not on phone footage (variable frame rate, HDR, edit lists). HDR input is converted to 8-bit without tone mapping.
+- **Line widths are estimated** from character classes, not measured from the font; lines estimated too wide are
+  scaled down. On the benchmarked scripts, rendered ink was never wider than the estimate (largest ratio 0.816).
+- **The default rules are a small lexicon** with part-of-speech guards (precision above). They miss irony and
+  context.
+- **Editors do not keep ASS animation**, CapCut import and overlay alpha in editors were not tested, and Remotion
+  text is about 1.4x larger than the libass render.
+- **The SFX are procedural**: the variety-show idiom, not studio-library quality. Add your own with `sfx_dir`.
+- **Script-only timing** (script + audio, no ASR) spreads sentences over detected speech, which is approximate.
 
 ## License notes
 
-- Code: MIT, © 2026 Kwanghee Choi. SFX in `src/telop_mcp/sfx/`: CC0-1.0 (generated by our own code).
-- Demo media in `docs/`:
-  - The Korean narration was synthesised with [KRAFTON Raon-Speech-9B](https://huggingface.co/KRAFTON/Raon-Speech-9B),
-    default voice (no reference audio). The model is licensed **CC-BY-NC-4.0**, so `docs/demo_kr_comparison.*` is
-    for non-commercial use with credit to KRAFTON.
-  - The Japanese narration was synthesised with [Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)
-    (Apache-2.0), using a voice designed from a text prompt.
-  - The background and the demo BGM ([`scripts/demo_bgm.py`](scripts/demo_bgm.py)) are generated by this repo's
-    code.
-- Runtime dependencies installed by uv: `mcp` (MIT), `kiwipiepy` and its model (Apache-2.0), `fugashi`
-  (MIT/BSD-3), `unidic-lite` (MIT package; UniDic data under BSD), `numpy` (BSD).
-- Optional: `faster-whisper` and `ctranslate2` (MIT). Whisper weights are downloaded from Hugging Face on first use
-  (`Systran/faster-whisper-*`, MIT). NVIDIA CUDA wheels are under NVIDIA's license.
-- Remotion is **not** MIT. It has its own license: free for individuals and small companies, with a company license
-  required above that size (see remotion.dev/license). The component in `remotion/` is ours (MIT). Installing
-  Remotion is your choice.
+- Code: MIT, © 2026 Kwanghee Choi. SFX in `src/telop_mcp/sfx/`: CC0-1.0, generated by this repo's code.
+- Demo media in `docs/`: the Korean narration is [KRAFTON Raon-Speech-9B](https://huggingface.co/KRAFTON/Raon-Speech-9B),
+  default voice, **CC-BY-NC-4.0**, so `docs/demo_kr_comparison.*` and `docs/demo/kr_narration.flac` are for
+  non-commercial use with credit to KRAFTON. The Japanese narration is
+  [Qwen3-TTS-12Hz-1.7B-VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) (Apache-2.0).
+  Backgrounds, BGM and the 16:9 footage are generated by this repo's code or ffmpeg. Glyphs in the media are drawn
+  with SIL OFL fonts (Black Han Sans, Dela Gothic One) and Noto Sans CJK; no font files are committed.
+  See [`docs/demo/README.md`](docs/demo/README.md).
+- Fetched at your request: Black Han Sans, Do Hyeon, Dela Gothic One, M PLUS Rounded 1c, Mochiy Pop One (SIL OFL
+  1.1, from github.com/google/fonts at a pinned commit, each with its `OFL.txt`).
+- Installed by uv: `mcp` (MIT), `kiwipiepy` and its model (Apache-2.0), `fugashi` (MIT/BSD-3), `unidic-lite` (MIT
+  package, UniDic data BSD), `numpy` (BSD). `imageio-ffmpeg` (macOS/Windows, or the `[ffmpeg]` extra) ships an ffmpeg
+  binary that includes x264 (GPL); it is installed by pip, never committed here.
+- Optional: `faster-whisper` / `ctranslate2` (MIT); Whisper weights from Hugging Face (`Systran/faster-whisper-*`,
+  MIT); NVIDIA CUDA wheels under NVIDIA's licence.
+- Remotion is **not** MIT: free for individuals and small companies, a company licence above that (remotion.dev/license).
+  The component in `remotion/` is ours (MIT); installing Remotion is your choice.
 
 ## Development
 
 ```bash
 uv sync --extra transcribe
-uv run pytest                       # rule tests + one stdio end-to-end test (renders a short preview)
-uv run python -m telop_mcp.sfx_synth src/telop_mcp/sfx   # regenerate the CC0 SFX (deterministic)
+uv run pytest -q                               # 62 tests: one per rule or bug, plus one stdio end-to-end test
+uv run python scripts/bench_rules.py --baseline-rev f90e6d2   # rule precision/recall on the held-out set
+uv run python scripts/bench_canvas.py static   # caption anchors on 9 canvases
+uv run python -m telop_mcp.sfx_synth src/telop_mcp/sfx         # regenerate the CC0 SFX (deterministic)
 ```
+
+Measurements behind this README: [`docs/features/`](docs/features). Changes: [`CHANGELOG.md`](CHANGELOG.md).
+Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 
 ## 한국어
 
-**telop-mcp**는 한국어/일본어 예능 자막(텔롭)과 효과음 연출을 맡는 MCP 서버입니다. Whisper 자막은 모든 문장을 같은 흰 글씨로 보여 줍니다. telop-mcp는 반전어(근데·사실·알고 보니), 감탄어(대박·미쳤다), 숫자·금액, 실패어(망했다), 웃음(ㅋㅋ)을 찾아 단어마다 색, 크기, 바운스, 흔들림, 플래시를 줍니다. 효과음도 문맥에 맞춥니다: 반전에는 스크래치, 놀람에는 띠용, 숫자에는 딩과 드럼롤, 실패에는 와장창. 긴 침묵에는 귀뚜라미 소리와 `(정적)` 자막을 넣고 BGM을 줄입니다.
+**telop-mcp**는 한국어·일본어 예능 자막(텔롭)과 효과음 연출을 맡는 MCP 서버입니다. 호출하는 모델이 연출을 정하고,
+telop-mcp가 내 컴퓨터에서 무료로 렌더링합니다. API 키도, 서버 안의 LLM 호출도 없습니다.
 
-- 흐름: `plan_telop`가 수정 가능한 계획 JSON을 돌려줍니다. 호출하는 모델이 강조어, 색, 효과음을 고친 뒤 `render_telop`를 부릅니다.
-- 출력: `.ass` 자막, 효과음 트랙 WAV와 큐 목록, Remotion 타임라인 JSON, CapCut용 번들(SRT·효과음·CSV), 미리보기 MP4, 일반 자막과 나란히 놓은 비교 영상.
-- 대본을 함께 주면 Whisper가 빠뜨린 느낌표·물음표를 되살리고 잘못 들은 단어를 고칩니다. 타이밍은 Whisper 것을 그대로 씁니다.
-- 효과음 12종은 numpy로 직접 합성했고 CC0입니다. 폰트는 저장소에 넣지 않았습니다. Black Han Sans나 Do Hyeon(OFL)을 설치하면 더 예능답게 보입니다.
-- CapCut 데스크톱의 최신 드래프트는 암호화되어 저장되므로 드래프트 대신 가져오기용 번들을 만듭니다.
-- 데모 한국어 음성은 KRAFTON Raon-Speech-9B의 기본 목소리로 만들었습니다(CC-BY-NC-4.0, 비상업적 이용만 가능).
+- **영상 하나, 호출 한 번.** `caption_video`에 클립 경로만 주면 로컬에서 받아쓰고(faster-whisper), 클립 크기 그대로
+  (세로·정사각형, 가로 영상은 하단 3분의 1) 자막과 효과음을 입힙니다. 해상도, 프레임레이트(29.97 포함), 프레임 수가
+  그대로 유지됩니다. 두 번째 호출부터는 받아쓰기를 재사용하므로, 모델이 `summary`를 읽고 `emphasis`로 다시 연출하면
+  약 1초면 됩니다.
+- **연출 규칙.** 반전어(근데 알고 보니·사실)는 빨갛게 튀고, 금액은 드럼롤 뒤에 딩과 함께 박히고, 실패어(망했다)는
+  와장창과 함께 뒤집히고, 긴 침묵에는 `(정적)` 자막과 귀뚜라미 소리를 넣고 BGM을 낮춥니다. 한국어는 kiwipiepy 형태소로
+  어절을 나눠 조사·어미 뒤에서만 줄을 바꾸고 숫자와 단위를 붙여 둡니다.
+- **기본 규칙의 정확도.** 규칙을 고치기 전에 써 둔 한국어·일본어 문장 157개(평가용)에서 강조 정밀도 89.5%, 효과음 정밀도
+  86.1%(0.1.0은 53.4%, 48.1%), 재현율은 88.7%로 그대로입니다. 문장과 규칙을 한 사람이 만들었으므로 실제 방송 말투에 대한
+  수치는 아닙니다.
+- **설치.** 먼저 `uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor`를 한
+  번 실행하세요(첫 설치는 여기서 53초, Claude Code의 서버 시작 제한은 30초). 그다음 `claude mcp add`. 예능 폰트(Black Han
+  Sans 등, OFL)는 `telop-mcp fonts all`로 받습니다. 터미널에서는 `telop-mcp caption clip.mp4`.
+- **한계.** Linux에서만 검증했고 macOS·Windows는 실행해 보지 않았습니다. 실제 Claude 앱에 연결해 시험하지 않았고(공식
+  SDK 클라이언트로만 시험), Premiere·Resolve·CapCut은 ASS 애니메이션을 유지하지 않으니 입힌 MP4나 투명 오버레이를 쓰세요.
+- 데모 한국어 음성은 KRAFTON Raon-Speech-9B 기본 목소리로 만들었습니다(CC-BY-NC-4.0, 비상업적 이용만 가능).
 
 ## 日本語
 
-**telop-mcp** は韓国語・日本語のバラエティ風テロップと効果音演出を行う MCP サーバーです。Whisper の字幕は全文が同じ白文字になります。telop-mcp は「実は・まさか・なんと」などの転換語、「ヤバい・マジ」などのリアクション語、金額や数字、「普通・失敗」のような落ちの言葉を見つけ、単語ごとに色・拡大・バウンス・揺れ・フラッシュを付けます。効果音も文脈に合わせて付けます: 転換にはズーン、驚きにはビヨーン、数字にはチーンとドラムロール、失敗にはガシャーン。長い間には虫の声と「シーン…」テロップを入れ、BGM を下げます。
+**telop-mcp** は韓国語・日本語のバラエティ風テロップと効果音演出を行う MCP サーバーです。演出は呼び出し側のモデルが決め、
+telop-mcp が手元のマシンで無料でレンダリングします。API キーも、サーバー内の LLM 呼び出しもありません。
 
-- 流れ: `plan_telop` が編集できるプラン JSON を返します。呼び出し側のモデルが強調語や色、効果音を調整してから `render_telop` を呼びます。
-- 出力: `.ass`(二重縁取り、`\t` アニメーション)、効果音 WAV とキュー一覧、Remotion 用 JSON、CapCut 向けバンドル、プレビュー MP4、通常字幕との比較動画。
-- 日本語は fugashi + unidic-lite で文節にまとめるので、助詞の前で改行しません。
-- 効果音 12 種は numpy で合成したもので、CC0 です。フォントは同梱していません。Dela Gothic One や M PLUS Rounded 1c(OFL)を入れるとよりテロップらしくなります。
-- デモの日本語音声は Qwen3-TTS-12Hz-1.7B-VoiceDesign(Apache-2.0)でテキストから設計した声で、韓国語音声は Raon-Speech-9B の標準ボイス(CC-BY-NC-4.0)で作りました。
+- **動画ひとつ、呼び出し一回。** `caption_video` にクリップのパスを渡すだけで、ローカルで文字起こし(faster-whisper)し、
+  クリップの解像度のまま(縦・正方形、横長は画面下部)テロップと効果音を焼き込みます。解像度、フレームレート(29.97 も
+  30000/1001 のまま)、フレーム数は変わりません。2 回目以降は文字起こしを再利用するので、モデルが `summary` を読んで
+  `emphasis` で演出し直しても約 1 秒です。
+- **演出ルール。** 「実は・まさか・なんと」は色が変わって弾み、金額はドラムロールのあとチーンと叩きつけ、「普通でした」の
+  ようなオチはガシャーンと共に裏返り、長い間には「シーン…」と虫の声を入れて BGM を下げます。日本語は fugashi + UniDic で
+  文節にまとめるので、助詞の前で改行しません。
+- **既定ルールの精度。** ルールを変える前に用意した評価用の韓国語・日本語 157 文で、強調の適合率 89.5%、効果音の適合率
+  86.1%(0.1.0 は 53.4%、48.1%)、再現率は 88.7% のままです。文とルールは同じ一人が作ったので、実際の放送音声での数字では
+  ありません。
+- **導入。** まず `uvx --from "telop-mcp[transcribe] @ git+https://github.com/4kwang17/telop-mcp" telop-mcp doctor` を一度
+  実行してください(初回インストールはここで 53 秒、Claude Code のサーバー起動待ちは 30 秒)。その後 `claude mcp add`。
+  テロップ向けフォント(Dela Gothic One など、OFL)は `telop-mcp fonts all` で取得します。ターミナルからは
+  `telop-mcp caption clip.mp4`。
+- **制限。** 検証は Linux のみで、macOS・Windows では実行していません。実際の Claude アプリには接続しておらず(公式 SDK
+  クライアントのみで試験)、Premiere・Resolve・CapCut は ASS のアニメーションを保持しないので、焼き込み MP4 か透過
+  オーバーレイを使ってください。
+- デモの日本語音声は Qwen3-TTS-12Hz-1.7B-VoiceDesign(Apache-2.0)でテキストから設計した声、韓国語音声は Raon-Speech-9B
+  の標準ボイス(CC-BY-NC-4.0)です。
