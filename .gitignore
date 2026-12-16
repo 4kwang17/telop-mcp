@@ -27,3 +27,4 @@ out/
 # secrets
 .env
 .env.*
+.ruff_cache/
