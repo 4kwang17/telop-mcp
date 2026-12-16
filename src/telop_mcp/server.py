@@ -97,8 +97,12 @@ def _out_dir(output_dir: str | None) -> Path:
 @_explain_errors
 def plan_telop(
     transcript: Annotated[str | None, Field(description=(
-        "Timed transcript: a file path, or the content itself. Accepted: faster-whisper JSON (list of segments or "
-        "{segments:[...]}) with word timestamps, whisperX JSON, SRT, WebVTT (inline word timestamps honoured).")
+        "Timed transcript: a file path, or the content itself (single-line JSON is fine). Accepted: faster-whisper "
+        "JSON (list of segments or {segments:[...]}) with word timestamps; whisperX JSON, diarized or not (word "
+        "spacing is restored from the segment text; `speaker` labels are kept); ElevenLabs Scribe JSON as cached by "
+        "video-use (`spacing` tokens dropped, `audio_event` tokens such as (laughter) become plan.audio_events, "
+        "never caption text, and get no SFX; `speaker_id` kept); SRT; WebVTT (inline word timestamps honoured). "
+        "Each speaker gets its own edge colour and a caption card never mixes speakers.")
     )] = None,
     script: Annotated[str | None, Field(description=(
         "The intended text. With a transcript: replaces the ASR text (restores ! and ?, fixes misheard words) "
@@ -164,11 +168,22 @@ def plan_telop(
     path = out / "plan.json"
     path.write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding="utf-8")
     n_emph = sum(1 for c in p["cards"] for l in c["lines"] for t in l if t.get("emphasis"))
-    return {"plan_path": str(path), "summary": planmod.summarize(p),
-            "stats": {"cards": len(p["cards"]), "emphasised_words": n_emph, "sfx_cues": len(p["sfx_cues"]),
-                      "ducks": len(p["ducks"]), "language": p["language"], "preset": p["preset"],
-                      "duration": p["duration"], "timing_source": p["source"]["kind"]},
-            "plan": p}
+    res = {"plan_path": str(path), "summary": planmod.summarize(p),
+           "stats": {"cards": len(p["cards"]), "emphasised_words": n_emph, "sfx_cues": len(p["sfx_cues"]),
+                     "ducks": len(p["ducks"]), "language": p["language"], "preset": p["preset"],
+                     "duration": p["duration"], "timing_source": p["source"]["kind"]}}
+    # Inline only while small: Claude Code saves text results over 50,000 chars to a file, a plan has ~580 chars of
+    # JSON per second of speech, and the SDK's indented TextContent roughly doubles that (scripts/bench_speakers.py:
+    # the largest inline result measured 42,982 chars). Longer plans stay in plan.json.
+    size = len(json.dumps(p, ensure_ascii=False))
+    if size <= 20_000:
+        return {**res, "plan": p}
+    if len(res["summary"]) > 30_000:
+        rows = res["summary"][:30_000].rsplit("\n", 1)[0]
+        res["summary"] = rows + f"\n... summary cut at 30,000 chars; every card and cue is in {path}"
+    return {**res, "note": (f"plan not inline ({size:,} chars of JSON > 20,000): call render_telop with "
+                            f"plan_path='{path}'. To change it, edit that file or call plan_telop again with "
+                            "emphasis / sfx_cues / style_overrides.")}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,

@@ -29,6 +29,7 @@ class Unit:
     morphs: list[tuple[str, str]] = field(default_factory=list)  # (surface, tag)
     gap_after: float = 0.0
     phrase: int | None = None  # units of one multi-unit emphasis phrase share an id
+    speaker: str | None = None  # diarization / script-prefix label; a sentence never mixes speakers
 
     @property
     def tags(self) -> list[str]:
@@ -43,6 +44,10 @@ class Sentence:
     @property
     def text(self) -> str:
         return "".join(u.text + (" " if u.space_after else "") for u in self.units).strip()
+
+    @property
+    def speaker(self) -> str | None:
+        return self.units[0].speaker if self.units else None
 
 
 def detect_language(text: str) -> str:
@@ -80,9 +85,10 @@ def _tagger():
 
 
 def split_sentences(tl: Timeline, pause: float = 0.5) -> list[tuple[int, int]]:
-    """Char ranges [a, b) of sentences: sentence-final punctuation, hard breaks (newline / new cue + pause) and
-    pauses longer than ``pause`` seconds end a sentence."""
+    """Char ranges [a, b) of sentences: sentence-final punctuation, hard breaks (newline / new cue + pause),
+    pauses longer than ``pause`` seconds and a change of speaker end a sentence."""
     text = tl.text
+    spk = tl.speakers
     out, a, n = [], 0, len(text)
     i = 0
     last_vis = None
@@ -99,7 +105,8 @@ def split_sentences(tl: Timeline, pause: float = 0.5) -> list[tuple[int, int]]:
             if last_vis is not None:
                 gap = tl.starts[i] - tl.ends[last_vis]
                 hard = i in tl.hard_breaks or any(k in tl.hard_breaks for k in range(last_vis + 1, i + 1))
-                if gap >= pause or (hard and gap >= 0.25):
+                turn = bool(spk) and spk[i] != spk[last_vis]
+                if gap >= pause or (hard and gap >= 0.25) or turn:
                     out.append((a, last_vis + 1))
                     a = last_vis + 1
             last_vis = i
@@ -133,7 +140,8 @@ def _mk_unit(tl: Timeline, a: int, b: int) -> Unit:
     vis = [i for i in range(a, b) if not tl.text[i].isspace()]
     s = tl.starts[vis[0]] if vis else tl.starts[a]
     e = tl.ends[vis[-1]] if vis else tl.ends[b - 1]
-    return Unit(tl.text[a:b], a, b, s, max(s, e))
+    spk = tl.speakers[vis[0] if vis else a] if tl.speakers else None
+    return Unit(tl.text[a:b], a, b, s, max(s, e), speaker=spk)
 
 
 def units_ko(tl: Timeline, a: int, b: int) -> list[Unit]:
