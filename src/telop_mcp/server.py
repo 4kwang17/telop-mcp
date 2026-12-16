@@ -243,16 +243,22 @@ def list_styles(
 ) -> dict[str, Any]:
     """List style presets (fonts resolved on this machine, colours and animations per category), emphasis
     categories with their default rules, animation names, and the SFX library (built-in CC0 sounds + sfx_dir)."""
+    from . import fonts
+
     presets = {}
+    lacking = set()
     for name in styles.PRESETS:
         p = styles.get_preset(name)
-        fam, ok = styles.resolve_font(p)
-        presets[name] = {"description": p["description"], "language": p["language"], "font": fam,
-                         "font_installed": ok, "font_stack": p["fonts"], "font_size": p["font_size"],
+        fc = fonts.resolve(p["fonts"])
+        if fc.family.casefold() != p["fonts"][0].casefold():
+            lacking.add(p["language"])
+        presets[name] = {"description": p["description"], "language": p["language"], "font": fc.family,
+                         "font_installed": fc.installed, "font_source": fc.source,
+                         "font_stack": p["fonts"], "font_size": p["font_size"],
                          "anchor": p["anchor"], "reveal": p["reveal"], "base": p["base"],
                          "categories": p["categories"], "sfx_map": p["sfx"]}
     lib = load_library(sfx_dir)
-    return {
+    out = {
         "presets": presets,
         "categories": rules.CATEGORY_DOC,
         "rule_lexicons": rules.LEXICON,
@@ -260,6 +266,13 @@ def list_styles(
         "sfx": {k: {kk: v[kk] for kk in ("ko", "ja", "use", "seconds", "anchor", "gain_db", "license", "builtin")
                     if kk in v} for k, v in lib.items()},
     }
+    if lacking:
+        langs = sorted(lacking)
+        out["fonts_hint"] = (f"the first-choice display fonts of the {'/'.join(langs)} presets are not installed, so "
+                             "captions fall back to the next font in each stack. To get them, call fetch_fonts with "
+                             f"language={langs[0] if len(langs) == 1 else 'all'!r} once (free OFL fonts, about 1.9 MB "
+                             "for ko and 11.3 MB for ja); render_telop then finds them by itself.")
+    return out
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
@@ -288,15 +301,73 @@ def transcribe_audio(
             "words": sum(len(s["words"]) for s in data["segments"])}
 
 
-def main() -> None:
-    if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-V"):
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                      openWorldHint=True))
+@_explain_errors
+def fetch_fonts(
+    language: Annotated[Literal["ko", "ja", "all"], Field(description=(
+        "Which display fonts: 'ko' = Black Han Sans + Do Hyeon (about 1.9 MB), 'ja' = Dela Gothic One + "
+        "Rounded Mplus 1c ExtraBold + Mochiy Pop One (about 11.3 MB), 'all' = both."))] = "all",
+) -> dict[str, Any]:
+    """Download the free (SIL OFL 1.1) display fonts the presets ask for, each with its OFL.txt, into the user's
+    telop font cache. Files come from github.com/google/fonts at a pinned commit and are sha256-checked; files
+    already present are not downloaded again. Call this once when list_styles reports a `fonts_hint` or a render
+    warns that a font was not found: render_telop and list_styles find cached fonts by themselves (no fonts_dir
+    needed). This is the only tool that uses the network. Returns the cache folder and one entry per font."""
+    from . import fonts
+
+    return fonts.fetch(language)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """No arguments: run the stdio server. `telop-mcp <name> ...` runs telop_mcp.cli_<name>.main(argv)."""
+    import importlib
+    import pkgutil
+    import re
+
+    import telop_mcp
+
+    def usage() -> str:
+        cmds = []
+        for m in sorted(pkgutil.iter_modules(telop_mcp.__path__), key=lambda m: m.name):
+            if m.name.startswith("cli_"):
+                try:
+                    doc = (importlib.import_module(f"telop_mcp.{m.name}").__doc__ or "").strip().splitlines()
+                except Exception as e:  # a command whose optional dependency is missing is still listed
+                    doc = [f"(unavailable: {type(e).__name__})"]
+                cmds.append(f"  telop-mcp {m.name[4:]:<11} {doc[0] if doc else ''}")
+        return "\n".join([
+            f"telop-mcp {__version__}: Korean/Japanese variety telop + SFX, as an MCP server.",
+            "",
+            "  telop-mcp             start the MCP server on stdio (what MCP clients run)",
+            *cmds,
+            "  telop-mcp --version   print the version",
+            "",
+            "`telop-mcp <command> --help` lists a command's options. See the README for client setup."])
+
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if not argv:
+        mcp.run("stdio")
+        return 0
+    cmd = argv[0]
+    if cmd in ("--version", "-V"):
         print(__version__)
-        return
-    if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h"):
-        print("telop-mcp: MCP server over stdio. Register it with your MCP client; see README.")
-        return
-    mcp.run("stdio")
+        return 0
+    if cmd in ("--help", "-h", "help"):
+        print(usage())
+        return 0
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", cmd):
+        print(f"telop-mcp: unknown option {cmd!r}\n\n{usage()}", file=sys.stderr)
+        return 2
+    try:
+        mod = importlib.import_module(f"telop_mcp.cli_{cmd}")
+    except ModuleNotFoundError as e:
+        if e.name != f"telop_mcp.cli_{cmd}":
+            raise
+        print(f"telop-mcp: unknown command {cmd!r}\n\n{usage()}", file=sys.stderr)
+        return 2
+    return int(mod.main(argv[1:]) or 0)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
