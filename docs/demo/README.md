@@ -18,7 +18,7 @@ Everything derived from `kr_narration.flac` (`docs/demo_kr_comparison.*`) carrie
 ```bash
 uv sync --extra transcribe            # or --extra cuda on an NVIDIA GPU
 uv run telop-mcp fonts all            # Black Han Sans, Dela Gothic One, ... (13.2 MB, OFL, user cache)
-uv run python scripts/demo_bgm.py demo-work/bgm.wav
+mkdir -p demo-work && uv run python scripts/demo_bgm.py demo-work/bgm.wav
 
 # README hero: transcribe_audio -> plan_telop -> render_telop (comparison), driven over stdio by the SDK client
 uv run python scripts/make_demo.py --audio docs/demo/kr_narration.flac --script docs/demo/kr.txt --name kr \

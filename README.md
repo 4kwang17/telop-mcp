@@ -26,6 +26,7 @@ instructions point the model at `caption_video`, which needs only the clip's pat
 SDK client, the way an MCP host would (no Claude session was involved). The inputs are in [`docs/demo/`](docs/demo).
 
 ```bash
+mkdir -p demo-work && uv run python scripts/demo_bgm.py demo-work/bgm.wav     # the seeded CC0 music bed
 uv run python scripts/make_demo.py --audio docs/demo/kr_narration.flac --script docs/demo/kr.txt --name kr \
   --lang ko --preset kr-variety --bgm demo-work/bgm.wav --media docs
 ```
