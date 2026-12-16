@@ -313,7 +313,8 @@ def fetch_fonts(
     telop font cache. Files come from github.com/google/fonts at a pinned commit and are sha256-checked; files
     already present are not downloaded again. Call this once when list_styles reports a `fonts_hint` or a render
     warns that a font was not found: render_telop and list_styles find cached fonts by themselves (no fonts_dir
-    needed). This is the only tool that uses the network. Returns the cache folder and one entry per font."""
+    needed). Rendering never downloads; besides this tool, only transcribe_audio uses the network (once, to fetch
+    the Whisper model). Returns the cache folder and one entry per font."""
     from . import fonts
 
     return fonts.fetch(language)
