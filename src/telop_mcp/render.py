@@ -73,7 +73,11 @@ def probe(path: Path) -> dict:
         return {}
 
 
-def _duck_expr(ducks: list[dict], ramp: float = 0.15) -> str | None:
+VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi")
+DUCK_RAMP = 0.15  # s; _duck_expr's ramp, mirrored by the Remotion component
+
+
+def _duck_expr(ducks: list[dict], ramp: float = DUCK_RAMP) -> str | None:
     terms = []
     for d in ducks:
         a, b = float(d["start"]), float(d["end"])
@@ -158,8 +162,14 @@ def _layer_px(layer: dict, s: float) -> dict:
     return out
 
 
-def remotion_props(plan: dict, font: str, files: dict) -> dict:
+def remotion_props(plan: dict, font: str, files: dict, bgm_db: float = -18.0, sfx_db: float = -2.0,
+                   media_frames: dict | None = None) -> dict:
+    """timeline.json for remotion/src/Telop.tsx. files: names inside the remotion/ folder (audio, sfx, background,
+    bgm). media_frames: {"background": n, "bgm": n} lengths in frames, so the component loops them like the preview
+    (-stream_loop). The BGM gets the preview's level and duck windows; the voice-keyed sidechain compression of the
+    preview is not reproduced."""
     preset = styles.get_preset(plan["preset"], plan.get("style_overrides"))
+    media_frames = media_frames or {}
     lay = layout.for_plan(plan, preset)
     q = Fraction(rate(plan["canvas"].get("fps", 30)))
     fps = q.numerator if q.denominator == 1 else float(q)
@@ -190,7 +200,14 @@ def remotion_props(plan: dict, font: str, files: dict) -> dict:
         "fontFamily": font, "fontSize": lay["font_size"], "anchor": lay["anchor"], "x": lay["x"], "y": lay["y"],
         "scale": lay["scale"], "enter": preset.get("enter", "none"),
         "layers": [_layer_px(ly, lay["scale"]) for ly in preset["layers"]],
-        "audio": files.get("audio"), "sfxTrack": files.get("sfx"), "background": files.get("background"),
+        "audio": files.get("audio"), "sfxTrack": files.get("sfx"), "sfxDb": sfx_db,
+        "background": files.get("background"),
+        "backgroundIsVideo": bool(files.get("background")) and Path(files["background"]).suffix.lower() in VIDEO_EXTS,
+        "backgroundDurationInFrames": media_frames.get("background"),
+        "bgm": files.get("bgm"), "bgmDb": bgm_db, "bgmDurationInFrames": media_frames.get("bgm"),
+        "ducks": [{"start": float(d["start"]), "end": float(d["end"]), "depthDb": float(d.get("depth_db", -20)),
+                   "reason": d.get("reason", "")} for d in plan.get("ducks", [])],
+        "duckRampSeconds": DUCK_RAMP,
         "cards": cards,
         "sfx": [{"frame": int(round(float(q["time"]) * fps)), "sfx": q["sfx"], "gainDb": q["gain_db"],
                  "reason": q.get("reason", "")} for q in plan.get("sfx_cues", [])],
@@ -252,6 +269,8 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
     audio_path = audio_path or (plan.get("source") or {}).get("audio_path")
     if audio_path and not Path(audio_path).exists():
         raise RenderError(f"audio_path {audio_path!r} does not exist")
+    if bgm_path and not Path(bgm_path).expanduser().is_file():
+        raise RenderError(f"bgm_path {bgm_path!r} does not exist")
     dur = float(plan["duration"])
     if background_fit == "source":
         if not background_spec or not Path(background_spec).expanduser().is_file():
@@ -315,11 +334,20 @@ def render(plan: dict, output_dir: str, audio_path: str | None = None, backgroun
             name = "narration" + Path(audio_path).suffix.lower()
             shutil.copyfile(audio_path, rdir / name)
             files["audio"] = name
+        q = Fraction(rate(plan["canvas"].get("fps", 30)))  # the timeline's fps (remotion_props)
+        lengths = {}
         if bg_file is not None:
             name = "background" + bg_file.suffix.lower()
             shutil.copyfile(bg_file, rdir / name)
             files["background"] = name
-        props = remotion_props(plan, font_info["font"], files)
+            if bg_file.suffix.lower() in VIDEO_EXTS:  # <OffthreadVideo> looped like -stream_loop in the preview
+                lengths["background"] = max(1, int(video.media_info(str(bg_file))["duration"] * q))
+        if bgm_path:
+            name = "bgm" + Path(bgm_path).suffix.lower()
+            shutil.copyfile(Path(bgm_path).expanduser(), rdir / name)
+            files["bgm"] = name
+            lengths["bgm"] = max(1, int(audio_duration(str(Path(bgm_path).expanduser())) * q))
+        props = remotion_props(plan, font_info["font"], files, bgm_db=bgm_db, sfx_db=sfx_db, media_frames=lengths)
         (rdir / "timeline.json").write_text(json.dumps(props, ensure_ascii=False, indent=1), encoding="utf-8")
         result["files"]["remotion_props"] = str(rdir / "timeline.json")
 

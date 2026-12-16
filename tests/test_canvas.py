@@ -116,3 +116,20 @@ def test_silent_clip_without_text_names_script_and_transcript(tmp_path):
     _ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1", "-pix_fmt", "yuv420p", str(clip))
     with pytest.raises(ValueError, match=r"`script`.*`transcript`"):
         video.caption_clip(str(clip))
+
+
+def test_remotion_props_carry_video_background_and_bgm(tmp_path):
+    # f90e6d2: a video background was put in <Img> (Telop.tsx) and timeline.json had no bgm and no duck windows
+    srt = "1\n00:00:00,200 --> 00:00:01,000\n대박!\n\n2\n00:00:03,000 --> 00:00:03,800\n망했다.\n"
+    _ff("-f", "lavfi", "-i", "testsrc2=s=160x90:r=10:d=1", "-pix_fmt", "yuv420p", str(tmp_path / "bg.mp4"))
+    _ff("-f", "lavfi", "-i", "sine=f=220:d=2", str(tmp_path / "bgm.wav"))
+    plan = make_plan(transcript=srt, width=160, height=90, fps=10)
+    assert plan["ducks"]
+    res = render.render(plan, str(tmp_path / "out"), background_spec=str(tmp_path / "bg.mp4"),
+                        bgm_path=str(tmp_path / "bgm.wav"), preview=False, bgm_db=-12.0)
+    props = json.loads(open(res["files"]["remotion_props"], encoding="utf-8").read())
+    rdir = tmp_path / "out" / "remotion"
+    assert props["backgroundIsVideo"] and (rdir / props["background"]).is_file()
+    assert props["backgroundDurationInFrames"] == 10
+    assert (rdir / props["bgm"]).is_file() and props["bgmDb"] == -12.0 and props["bgmDurationInFrames"] == 20
+    assert [(d["start"], d["end"]) for d in props["ducks"]] == [(d["start"], d["end"]) for d in plan["ducks"]]
