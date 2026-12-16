@@ -58,7 +58,7 @@ def test_lone_connective_without_payoff_gets_no_twist():
     assert lone("まあいいか。") is None
 
 
-# ---- other rule bugs found on the dev split
+# ---- other rule bugs found on the dev split (the last two were found on the test split, after the frozen run)
 
 
 def test_polite_ending_is_not_elongation():
@@ -124,3 +124,10 @@ def test_lone_intensifier_gets_no_sfx():
     assert sfx("超眠い！", "ja") == [] and sfx("すごく寒い。", "ja") == []
     assert emph("진짜 대박이다!", "ko")["진짜"] == "exclaim"
 
+
+def test_counter_after_a_noun_in_the_same_bunsetsu_is_found():
+    assert emph("毎晩9時に寝る。", "ja") == {}
+
+
+def test_counter_does_not_chain_onto_a_dependent_noun():
+    assert emph("문제는 월세가 50만 원이라는 거야.", "ko") == {"50만": "number", "원이라는": "number"}

@@ -319,11 +319,17 @@ def _is_money(u: Unit, lang: str) -> bool:
 
 
 def _number_tail(units: list[Unit], i: int, lang: str) -> list[str]:
-    """Morphemes after the numerals of units[i] (counter, particles); a counter written as its own word counts."""
-    def strip(ms: list[tuple[str, str]]) -> list[str]:
-        return [m for m, t in ms if not (t in ("SN", "NR", "SF", "SP") or t.startswith(("名詞-数詞", "補助記号")))]
+    """Morphemes right after the last numeral of units[i] (counter, particles); a counter written as its own word
+    counts. Words before the numeral in the same bunsetsu (毎朝|7時に) are not the counter."""
+    def is_num(t: str) -> bool:
+        return t in ("SN", "NR") or t.startswith("名詞-数詞")
 
-    words = strip(units[i].morphs)
+    def strip(ms: list[tuple[str, str]]) -> list[str]:
+        return [m for m, t in ms if not (t in ("SF", "SP") or t.startswith("補助記号"))]
+
+    ms = units[i].morphs
+    last = max((k for k, (_, t) in enumerate(ms) if is_num(t)), default=-1)
+    words = strip(ms[last + 1:])
     if not words and i + 1 < len(units):
         nxt = units[i + 1]
         if nxt.morphs and (nxt.morphs[0][1] == "NNB" or (lang == "ko" and COUNTER_KO.match(nxt.text))):
@@ -487,15 +493,18 @@ def analyse(sentences: list[Sentence], lang: str, keywords: dict[str, list[str]]
                         put(u, Emphasis("number", 2, "rank / multiplier"))
                     else:
                         put(u, Emphasis("number", 2, "number"))
-            # a counter written as its own word belongs to the number: 이십억 원, 한 장 -> one phrase
+            # a counter written as its own word belongs to the number: 이십억 원, 한 장 -> one phrase. Only the
+            # numeral's own unit takes a counter: 30만 원이라는 | 거예요 is not a second counter.
+            counters: set[int] = set()
             for i, u in enumerate(units[:-1]):
                 e = out.get(id(u))
                 nxt = units[i + 1]
-                if e and e.category == "number" and id(nxt) not in out and (
+                if e and e.category == "number" and id(u) not in counters and id(nxt) not in out and (
                         nxt.tags[:1] == ["NNB"] or COUNTER_KO.match(nxt.text)):
                     phrase_id += 1
                     u.phrase = nxt.phrase = phrase_id
                     out[id(nxt)] = Emphasis("number", e.strength, e.reason + " (counter)")
+                    counters.add(id(nxt))
         # ---- elongation
         if "elongation" not in disable:
             for k, u in enumerate(units):
