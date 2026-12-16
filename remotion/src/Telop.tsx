@@ -49,6 +49,8 @@ export type TelopTimeline = {
   anchor: string;
   x: number;
   y: number;
+  // canvas / 1080x1920 reference (layout.scale in the plan); layers arrive already scaled
+  scale?: number;
   enter: string;
   layers: Layer[];
   audio: string | null;
@@ -120,7 +122,7 @@ const CardView: React.FC<{ card: Card; tl: TelopTimeline }> = ({ card, tl }) => 
           style={{
             position: "absolute",
             left: pos.x + (layer.offset?.[0] ?? 0),
-            top: pos.y + (layer.offset?.[1] ?? 0) + (1 - enter) * 26,
+            top: pos.y + (layer.offset?.[1] ?? 0) + (1 - enter) * 26 * (tl.scale ?? 1),
             transform: `translate(-50%, ${translateY})`,
             width: tl.width * 0.94,
             textAlign: "center",

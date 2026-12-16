@@ -3,11 +3,15 @@
 Each card becomes one Dialogue per style layer (glow or shadow, outer edge, inner edge + fill) at identical
 positions, which is how double outlines are built in ASS. Per-word animation uses inline override blocks with
 chained ``\\t`` transforms whose times are relative to the card start.
+
+Positions and sizes come from ``plan['layout']`` (see :mod:`telop_mcp.layout`): edge widths, blur, shadow offsets,
+the pop-in and silence drifts and the line padding are reference-canvas pixels times ``layout['scale']``, so a
+1080x1920 plan is written exactly as the presets say and any other canvas keeps the same proportions.
 """
 
 from __future__ import annotations
 
-from . import anim
+from . import anim, layout
 from .plan import em_width
 from .styles import get_preset, resolve_font
 
@@ -61,9 +65,10 @@ def _token_style(preset: dict, tok: dict, card_kind: str) -> dict:
     return merged
 
 
-def card_geometry(preset: dict, card: dict, width: int) -> list[dict]:
+def card_geometry(preset: dict, card: dict, width: int, lay: dict | None = None) -> list[dict]:
     """Estimated per-line widths (px), fit factor and token centres; used for \\org and line shrinking."""
-    fs = preset["font_size"]
+    fs = lay["font_size"] if lay else preset["font_size"]
+    pad = 2 * layout.sc(12, lay["scale"]) if lay else 2 * 12
     max_px = width * 0.9
     lines = []
     for line in card["lines"]:
@@ -73,7 +78,7 @@ def card_geometry(preset: dict, card: dict, width: int) -> list[dict]:
             w = em_width(t["text"]) * fs * s
             sp = em_width(" ") * fs if t.get("space_after") else 0.0
             ws.append((w, sp, s))
-        total = sum(w + sp for w, sp, _ in ws) + 2 * 12
+        total = sum(w + sp for w, sp, _ in ws) + pad
         k = min(1.0, max_px / total) if total else 1.0
         lines.append({"tokens": ws, "width": total * k, "fit": k,
                       "height": fs * 1.18 * max((s for _, _, s in ws), default=1.0) * k})
@@ -103,6 +108,8 @@ def _org_for(geom: list[dict], li: int, ti: int, x: float, y: float, anchor: str
 def build_ass(plan: dict, font: str | None = None, font_requested: str | None = None) -> tuple[str, dict]:
     preset = get_preset(plan["preset"], plan.get("style_overrides"))
     W, H = plan["canvas"]["width"], plan["canvas"]["height"]
+    lay = layout.for_plan(plan, preset)
+    s = lay["scale"]
     fam, exact = (font, True) if font else resolve_font(preset, font_requested)
     an = {"bottom": 2, "top": 8, "middle": 5}
     header = [
@@ -112,7 +119,7 @@ def build_ass(plan: dict, font: str | None = None, font_requested: str | None = 
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding",
-        f"Style: Telop,{fam},{preset['font_size']},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,"
+        f"Style: Telop,{fam},{lay['font_size']},&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,"
         f"1,0,0,2,40,40,40,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -121,12 +128,12 @@ def build_ass(plan: dict, font: str | None = None, font_requested: str | None = 
     for card in plan["cards"]:
         kind = card.get("kind", "speech")
         pos = card.get("position") or {}
-        x = float(pos.get("x", preset["x"]))
-        y = float(pos.get("y", preset["y"]))
-        anchor = pos.get("anchor", preset["anchor"] if kind == "speech" else "middle")
+        x = float(pos.get("x", lay["x"]))
+        y = float(pos.get("y", lay["y"]))
+        anchor = pos.get("anchor", lay["anchor"] if kind == "speech" else "middle")
         c0, c1 = float(card["start"]), float(card["end"])
         dur_ms = int((c1 - c0) * 1000)
-        geom = card_geometry(preset, card, W)
+        geom = card_geometry(preset, card, W, lay)
         # rotation origin: the first token that rotates
         org = None
         for li, line in enumerate(card["lines"]):
@@ -138,15 +145,16 @@ def build_ass(plan: dict, font: str | None = None, font_requested: str | None = 
             if org:
                 break
         for li_idx, layer in enumerate(preset["layers"]):
-            dx, dy = layer.get("offset", [0, 0])
+            dx, dy = (layout.sc(v, s) for v in layer.get("offset", [0, 0]))
+            drift, rise = layout.sc(14, s), layout.sc(26, s)
             head = f"\\an{an.get(anchor, 2)}"
             if kind == "silence":
-                head += f"\\move({x + dx:.0f},{y + dy + 14:.0f},{x + dx:.0f},{y + dy - 14:.0f},0,{dur_ms})\\fad(200,200)"
+                head += f"\\move({x + dx:.0f},{y + dy + drift:.0f},{x + dx:.0f},{y + dy - drift:.0f},0,{dur_ms})\\fad(200,200)"
             elif preset.get("enter") == "pop":
-                head += f"\\move({x + dx:.0f},{y + dy + 26:.0f},{x + dx:.0f},{y + dy:.0f},0,110)\\fad(70,110)"
+                head += f"\\move({x + dx:.0f},{y + dy + rise:.0f},{x + dx:.0f},{y + dy:.0f},0,110)\\fad(70,110)"
             else:
                 head += f"\\pos({x + dx:.0f},{y + dy:.0f})\\fad(0,110)"
-            head += f"\\blur{layer.get('blur', 0)}\\shad0"
+            head += f"\\blur{layout.sc(layer.get('blur', 0), s)}\\shad0"
             if org:
                 head += f"\\org({org[0] + dx:.0f},{org[1] + dy:.0f})"
             body = []
@@ -160,7 +168,7 @@ def build_ass(plan: dict, font: str | None = None, font_requested: str | None = 
                     s_now = float(st.get("scale", 1.0))
                     tags = _chain("fscx", [[tt, v * k] for tt, v in kf["sx"]], lambda v: f"{v * 100:.0f}")
                     tags += _chain("fscy", [[tt, v * k] for tt, v in kf["sy"]], lambda v: f"{v * 100:.0f}")
-                    tags += f"\\bord{layer['bord'] * (0.65 + 0.35 * s_now) * k:.1f}"
+                    tags += f"\\bord{layer['bord'] * s * (0.65 + 0.35 * s_now) * k:.1f}"
                     key = layer.get("key")
                     colour = st.get(key) if key else layer.get("color")
                     lay_a = float(layer.get("alpha", 0.0))
@@ -198,13 +206,14 @@ def build_plain_ass(plan: dict, font: str) -> str:
     """Flat 'auto-caption' look (white text, thin outline, sentence-level) used for the comparison render."""
     W, H = plan["canvas"]["width"], plan["canvas"]["height"]
     fs = int(H * 0.036)
+    margin = round(90 * W / 1080)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0",
         "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding",
-        f"Style: Plain,{font},{fs},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,90,90,"
+        f"Style: Plain,{font},{fs},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,{margin},{margin},"
         f"{int(H * 0.2)},1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]

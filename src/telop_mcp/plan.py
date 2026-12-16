@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import rules, styles, timeline, units
+from . import layout, rules, styles, timeline, units
 from .sfx import load_library
 from .units import Sentence, Unit
 
@@ -206,6 +206,8 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
     if preset in (None, "", "auto"):
         preset = "kr-variety" if lang == "ko" else "jp-variety"
     pr = styles.get_preset(preset, style_overrides)
+    lay = layout.resolve(pr, width, height, style_overrides)  # reference-canvas geometry -> this canvas
+    pr = layout.apply(pr, lay)
     sents = units.build(tl, lang)
     if not sents:
         raise ValueError("no text found in the input")
@@ -214,8 +216,7 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
     extra = apply_hints(sents, emph, emphasis or [])
 
     # ---------------- layout
-    base_px = pr["font_size"]
-    max_em = max_chars_per_line or (width * 0.86) / base_px
+    max_em = max_chars_per_line or lay["line_em"]
     lines_per_sentence = []
     for s in sents:
         widths = []
@@ -380,6 +381,7 @@ def make_plan(transcript: str | None = None, script: str | None = None, audio_pa
         "preset": preset,
         "style_overrides": style_overrides or {},
         "canvas": {"width": width, "height": height, "fps": fps},
+        "layout": layout.plan_layout(lay),
         "duration": _r(duration + 0.3),
         "source": {"kind": tl.source, "audio_path": audio_path},
         "cards": out_cards,
