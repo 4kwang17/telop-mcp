@@ -1,5 +1,9 @@
 # Any canvas, your own clip: `caption_video`, canvas-relative layout and the Remotion background/BGM fix
 
+> **Merged into `main` for 0.2.0 (2026-12-17).** The numbers below were measured on the feature branch before the merge. After the merge the integrator re-ran the full suite (62 tests) and the README hero check (identical `telop.ass`, summaries and decoded video streams versus `f90e6d2`); see `CHANGELOG.md`.
+>
+> Since the merge, `telop-mcp caption clip.mp4` is the CLI entry point, and `caption_video` probes through `toolchain.media_info`, so it no longer needs ffprobe.
+
 Branch `alpha/any-canvas-clip`, on top of `main` at `f90e6d2`. Everything below was measured on Linux: one 20-core
 desktop with an RTX 5070, ffmpeg 8, Python 3.12, Remotion 4.0.550 driven by `/usr/bin/google-chrome`. Nothing was run
 on macOS or Windows.
@@ -56,7 +60,7 @@ python -m telop_mcp.cli_caption clip.mp4 [--script kr.txt] [--transcript subs.sr
 ```
 
 It exits 0 and prints the summary and the output path. On any error it exits 1 with one line on stderr. A `telop-mcp
-caption` subcommand is not wired into the `telop-mcp` entry point on this branch.
+caption` subcommand was not wired into the `telop-mcp` entry point on this branch; it is since the merge.
 
 **Remotion export.** Two bugs are fixed:
 

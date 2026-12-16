@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.4kwang17/telop-mcp",
+  "title": "telop-mcp",
+  "description": "Korean/Japanese variety-show captions (telop) with per-word emphasis and timed SFX, local and free.",
+  "repository": {
+    "url": "https://github.com/4kwang17/telop-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/4kwang17/telop-mcp#quickstart",
+  "version": "0.2.0"
+}

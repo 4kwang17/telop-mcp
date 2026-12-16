@@ -1,5 +1,7 @@
 # Default emphasis rules: precision on a held-out KR/JP set
 
+> **Merged into `main` for 0.2.0 (2026-12-17).** The numbers below were measured on the feature branch before the merge. After the merge the integrator re-ran the full suite (62 tests) and the README hero check (identical `telop.ass`, summaries and decoded video streams versus `f90e6d2`); see `CHANGELOG.md`.
+
 When the calling model passes no `emphasis` hints, `plan_telop` picks the emphasised words and the sound effects
 with the rules in `src/telop_mcp/rules.py`. On f90e6d2 those rules carried phrases fitted to the README demo
 (`^꿈이었`, `^普通`), stems without a word boundary (`落ち`, `終わ`) and the particle 만 in the money pattern.

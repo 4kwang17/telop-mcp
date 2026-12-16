@@ -1,5 +1,9 @@
 # Works first try: the requested font applies, any ffmpeg, a pre-warm step
 
+> **Merged into `main` for 0.2.0 (2026-12-17).** The numbers below were measured on the feature branch before the merge. After the merge the integrator re-ran the full suite (62 tests) and the README hero check (identical `telop.ass`, summaries and decoded video streams versus `f90e6d2`); see `CHANGELOG.md`.
+>
+> Since the merge, `caption_video` and `transcribe_audio` also carry `openWorldHint: true`, because their first transcription downloads the Whisper model.
+
 ![Config c, fonts_dir holding Black Han Sans. Top: f90e6d2 ignores the folder and draws Noto Sans CJK KR Black. Bottom: this branch draws Black Han Sans.](first-try-fonts-ffmpeg.png)
 
 *Both frames come from the same `render_telop` call: `fonts_dir` = a folder holding only Black Han Sans, the system
@@ -226,7 +230,7 @@ Run with `TELOP_FONT_CACHE=<fresh scratch dir>`, so the user's real cache stayed
 | sha256 | 5/5 fonts and 5/5 OFL.txt match the pinned hashes (rechecked independently with hashlib) |
 | layout | `<cache>/<family>/<Font>.ttf` with `OFL.txt` next to each font |
 | repo | `git status --porcelain` identical before and after; nothing is written into the checkout |
-| MCP | `tools/list` from the SDK client: `fetch_fonts` has `openWorldHint: true`, the only tool with it |
+| MCP | `tools/list` from the SDK client: `fetch_fonts` has `openWorldHint: true`, the only tool with it on the branch (see the note at the top) |
 
 A checksum mismatch writes nothing: see `test_fetch_rejects_checksum_mismatch`.
 

@@ -1,5 +1,7 @@
 # Transcript inputs: whisperX Korean, Scribe / video-use, inline JSON, speakers, plan size
 
+> **Merged into `main` for 0.2.0 (2026-12-17).** The numbers below were measured on the feature branch before the merge. After the merge the integrator re-ran the full suite (62 tests) and the README hero check (identical `telop.ass`, summaries and decoded video streams versus `f90e6d2`); see `CHANGELOG.md`.
+
 Branch `alpha/transcript-inputs`, built on `f90e6d2`. This is a correctness pass on inputs the README already
 promised. Every number below comes from a command listed next to it. "f90e6d2" means the code before this
 branch, and "branch" means the code after it.
