@@ -1,10 +1,11 @@
 """Find caption fonts without relying on fontconfig, and fetch the free display fonts the presets name.
 
-A family is looked up in this order: the caller's ``fonts_dir``, the telop font cache (:func:`cache_dir`), then
-fontconfig through ``fc-list`` when it exists (macOS and Windows usually have no fc-list). Font files are matched
-by the names stored inside them (the sfnt ``name`` table, family and full names, the same ones libass matches), so
-a file works whether or not fontconfig knows about it. Files that render needs are copied next to the output and
-reach libass through a relative ``fontsdir``.
+A family is looked up in this order: the caller's ``fonts_dir``, the telop font cache (:func:`cache_dir`),
+fontconfig through ``fc-list``, and, only when fontconfig reports nothing (macOS and Windows usually have no
+fc-list), the OS font folders (:func:`os_font_dirs`). Font files are matched by the names stored inside them (the
+sfnt ``name`` table, family and full names, the same ones libass matches), so a file works whether or not
+fontconfig knows about it. Files that render needs are copied next to the output and reach libass through a
+relative ``fontsdir``.
 
 Network access happens only in :func:`fetch`, which the ``fetch_fonts`` tool and ``telop-mcp fonts`` call: it
 downloads five SIL OFL fonts with their OFL.txt from google/fonts, pinned to one commit and sha256-checked.
@@ -268,6 +269,35 @@ def index_dir(root: str | Path | None, max_files: int = 4000) -> dict[str, tuple
     return _index(str(root), tuple(sorted(sig)))
 
 
+def os_font_dirs() -> list[Path]:
+    """The folders the OS keeps fonts in. ``$TELOP_OS_FONT_DIRS`` (paths joined by os.pathsep) replaces the list."""
+    env = os.environ.get("TELOP_OS_FONT_DIRS")
+    if env is not None:
+        return [Path(d).expanduser() for d in env.split(os.pathsep) if d]
+    home = Path.home()
+    if sys.platform == "darwin":
+        return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), home / "Library" / "Fonts"]
+    if sys.platform == "win32":
+        dirs = [Path(os.environ.get("WINDIR") or r"C:\Windows") / "Fonts"]
+        if os.environ.get("LOCALAPPDATA"):
+            dirs.append(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts")
+        return dirs
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+    return [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), data / "fonts", home / ".fonts"]
+
+
+def os_index() -> dict[str, tuple[str, Face]]:
+    """Names of the fonts in :func:`os_font_dirs`, read only when fontconfig reports no families (no fc-list):
+    with fontconfig present the result is {} and nothing changes."""
+    if system_families():
+        return {}
+    idx: dict[str, tuple[str, Face]] = {}
+    for d in os_font_dirs():
+        for k, v in index_dir(d).items():
+            idx.setdefault(k, v)
+    return idx
+
+
 @functools.lru_cache(maxsize=1)
 def system_families() -> frozenset[str]:
     """Family names fontconfig knows (``fc-list : family``); empty when fc-list is missing or fails."""
@@ -290,8 +320,8 @@ def system_families() -> frozenset[str]:
 @dataclass
 class FontChoice:
     family: str  # the name to write into the ASS
-    source: str | None  # 'fonts_dir', 'cache', 'system' or None (not found anywhere)
-    face: Face | None = None  # known when the file was found by telop itself (fonts_dir or cache)
+    source: str | None  # 'fonts_dir', 'cache', 'system' (fontconfig), 'os_folder' or None (not found anywhere)
+    face: Face | None = None  # known when the file was found by telop itself (fonts_dir, cache or os_folder)
     warnings: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
 
@@ -314,7 +344,7 @@ def _lookup(idx: dict[str, tuple[str, Face]], name: str) -> tuple[str, Face] | N
     return hit
 
 
-def _find(name: str, fdir: dict, cache: dict, sysf: frozenset[str]) -> FontChoice | None:
+def _find(name: str, fdir: dict, cache: dict, sysf: frozenset[str], osidx: dict) -> FontChoice | None:
     for src, idx in (("fonts_dir", fdir), ("cache", cache)):
         hit = _lookup(idx, name)
         if hit:
@@ -324,24 +354,27 @@ def _find(name: str, fdir: dict, cache: dict, sysf: frozenset[str]) -> FontChoic
     for f in sysf:
         if _key(f) == _key(name):
             return FontChoice(f, "system")
+    hit = _lookup(osidx, name)
+    if hit:
+        return FontChoice(hit[0], "os_folder", hit[1])
     return None
 
 
 def locate(name: str, fonts_dir: str | None = None) -> FontChoice | None:
-    """One family by name in fonts_dir, the cache, then fontconfig; None when it is nowhere."""
+    """One family by name in fonts_dir, the cache, fontconfig, then the OS font folders; None when it is nowhere."""
     fdir = index_dir(fonts_dir) if fonts_dir else {}
-    return _find(name, fdir, index_dir(cache_dir()), system_families())
+    return _find(name, fdir, index_dir(cache_dir()), system_families(), os_index())
 
 
 def resolve(stack: list[str], requested: str | None = None, fonts_dir: str | None = None,
             text: str | None = None) -> FontChoice:
     """Choose the caption family.
 
-    1. ``requested`` (the caller's ``font``), looked up in fonts_dir, the cache, then fontconfig; a name found
-       nowhere gives a warning naming it.
+    1. ``requested`` (the caller's ``font``), looked up in fonts_dir, the cache, fontconfig, then (without
+       fontconfig) the OS font folders; a name found nowhere gives a warning naming it.
     2. With ``fonts_dir``: the first stack family it holds, else its first family that has glyphs for ``text``
        (an explicit folder beats fonts installed elsewhere).
-    3. The first stack family found in the cache or fontconfig (the cache's file wins for the same family).
+    3. The first stack family found in the cache, fontconfig or the OS font folders (in that order per family).
     4. Nothing found: the first stack name, flagged not installed, with a warning and the fix.
     """
     warnings: list[str] = []
@@ -352,9 +385,10 @@ def resolve(stack: list[str], requested: str | None = None, fonts_dir: str | Non
         warnings.append(f"fonts_dir {fonts_dir!r} holds no readable .ttf/.otf/.ttc font files")
     cache = index_dir(cache_dir())
     sysf = system_families()
+    osidx = os_index()
 
     def find(name: str) -> FontChoice | None:
-        return _find(name, fdir, cache, sysf)
+        return _find(name, fdir, cache, sysf, osidx)
 
     choice = None
     if requested:
@@ -384,7 +418,8 @@ def resolve(stack: list[str], requested: str | None = None, fonts_dir: str | Non
     if choice is None:
         lang = "ja" if any(CATALOG.get(f, {}).get("lang") == "ja" for f in stack) else "ko"
         choice = FontChoice(requested or stack[0], None)
-        warnings.append(f"none of the fonts {stack[:4]} was found (fonts_dir, telop font cache, fontconfig): libass "
+        warnings.append(f"none of the fonts {stack[:4]} was found (fonts_dir, telop font cache, fontconfig, OS font "
+                        "folders): libass "
                         "will substitute any font it can find, and with no fonts at all the captions stay blank. "
                         f"Fix: run `telop-mcp fonts {lang}` or call the fetch_fonts tool (downloads the free OFL "
                         "display fonts once), or pass fonts_dir.")
@@ -404,8 +439,8 @@ def plan_text(plan: dict) -> str:
 
 
 def stage(choices: list[FontChoice], out_dir: str | Path) -> str | None:
-    """Copy (or hard-link) the font files telop found itself into <out_dir>/telop_fonts and return that RELATIVE
-    path for ``subtitles=...:fontsdir=``, or None when every family comes from the system font set."""
+    """Hard-link (else symlink, else copy) the font files telop found itself into <out_dir>/telop_fonts and return
+    that RELATIVE path for ``subtitles=...:fontsdir=``, or None when every family comes from fontconfig."""
     files = {c.face.path for c in choices if c.face is not None}
     if not files:
         return None
@@ -413,9 +448,9 @@ def stage(choices: list[FontChoice], out_dir: str | Path) -> str | None:
     dst_dir.mkdir(parents=True, exist_ok=True)
     for src in sorted(files):
         dst = dst_dir / Path(src).name
-        if dst.exists():
+        if dst.is_symlink() or dst.exists():  # is_symlink: a dangling link must go too, never be written through
             try:
-                if dst.samefile(src) or dst.stat().st_size == Path(src).stat().st_size:
+                if dst.samefile(src) or (not dst.is_symlink() and dst.stat().st_size == Path(src).stat().st_size):
                     continue
             except OSError:
                 pass
@@ -423,7 +458,10 @@ def stage(choices: list[FontChoice], out_dir: str | Path) -> str | None:
         try:
             os.link(src, dst)
         except OSError:
-            shutil.copyfile(src, dst)
+            try:  # OS fonts: another volume, or root-owned (Linux refuses hard links to those); libass follows links
+                os.symlink(src, dst)
+            except OSError:  # Windows without the symlink privilege
+                shutil.copyfile(src, dst)
     return STAGE_DIR
 
 

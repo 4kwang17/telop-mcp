@@ -1,13 +1,17 @@
 """Toolchain and font resolution: one test per rule, no font files from disk and no network."""
 
+import importlib
 import os
+import re
 import shutil
 import struct
 import subprocess
+import sys
 
 import pytest
 
-from telop_mcp import fonts, render, server, toolchain
+import telop_mcp
+from telop_mcp import fonts, render, server, styles, toolchain
 from telop_mcp.plan import make_plan
 
 POSIX = pytest.mark.skipif(os.name == "nt", reason="fake executables are shell scripts")
@@ -67,9 +71,56 @@ def test_fonts_dir_family_wins_over_system_stack(isolated, monkeypatch):
     res = render.render(ko_plan(), str(out), fonts_dir=str(fdir), background_spec="plain:#202020")
     assert "Style: Telop,Do Hyeon," in (out / "telop.ass").read_text(encoding="utf-8")
     assert res["font"]["font"] == "Do Hyeon" and res["font"]["source"] == "fonts_dir"
-    graph = calls[0][calls[0].index("-filter_complex") + 1]
-    assert "fontsdir=telop_fonts" in graph and str(isolated) not in graph  # relative: no drive colon/backslash
-    assert (out / "telop_fonts" / "DoHyeon.ttf").exists()
+    assert calls and (out / "telop_fonts" / "DoHyeon.ttf").exists()
+
+
+@POSIX
+def test_filtergraph_has_no_absolute_fontsdir(isolated, monkeypatch):
+    # f90e6d2 wrote fontsdir='<absolute fonts_dir>': on Windows the drive colon splits the filter options and
+    # the backslashes are escapes. Folder names with both, on every subtitles filter (preview and comparison).
+    fdir = isolated / "C:\\Users\\me\\fonts"
+    fdir.mkdir()
+    (fdir / "DoHyeon.ttf").write_bytes(sfnt("Do Hyeon"))
+    graphs = []
+    monkeypatch.setattr(render, "_ffmpeg", lambda args, cwd: graphs.append(args[args.index("-filter_complex") + 1]))
+    render.render(ko_plan(), str(isolated / "D:\\out"), fonts_dir=str(fdir), background_spec="plain:#202020",
+                  comparison=True)
+    subs = [m for g in graphs for m in re.findall(r"subtitles=([^,;\[]+)", g)]
+    assert len(subs) == 3  # preview + both halves of the comparison
+    for opts in subs:
+        kv = dict(o.split("=", 1) for o in opts.split(":"))
+        assert set(kv) == {"filename", "fontsdir"} and kv["fontsdir"] == "telop_fonts"
+        assert "\\" not in opts and not os.path.isabs(kv["fontsdir"])
+
+
+def test_os_font_dir_found_without_fc_list(tmp_path, monkeypatch):
+    # f90e6d2 asked only fc-list, which macOS and Windows lack: no installed font was ever found there
+    osdir = tmp_path / "Fonts"
+    osdir.mkdir()
+    (osdir / "malgun.ttf").write_bytes(sfnt("Malgun Gothic"))
+    monkeypatch.setenv("PATH", str(tmp_path / "bin-without-fc-list"))
+    monkeypatch.setenv("TELOP_OS_FONT_DIRS", str(osdir))
+    monkeypatch.setenv("TELOP_FONT_CACHE", str(tmp_path / "cache"))
+    fonts.system_families.cache_clear()
+    try:
+        fc = fonts.resolve(styles.get_preset("kr-variety")["fonts"], text="대박")
+        assert (fc.family, fc.source, fc.missing) == ("Malgun Gothic", "os_folder", [])
+        assert fonts.stage([fc], tmp_path / "out") == "telop_fonts"
+        assert (tmp_path / "out" / "telop_fonts" / "malgun.ttf").exists()
+    finally:
+        fonts.system_families.cache_clear()
+
+
+def test_transcribe_imports_without_fcntl(tmp_path, monkeypatch):
+    # f90e6d2 imported fcntl at module level: ImportError on Windows, which has no fcntl
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    monkeypatch.delitem(sys.modules, "telop_mcp.transcribe", raising=False)
+    monkeypatch.setattr(telop_mcp, "transcribe", None, raising=False)  # undone after the test
+    tr = importlib.import_module("telop_mcp.transcribe")
+    assert tr.fcntl is None
+    monkeypatch.setenv("TELOP_GPU_LOCK", str(tmp_path / "gpu.lock"))
+    with tr._gpu_lock():
+        pass
 
 
 def test_unknown_requested_font_warns_by_name(isolated):

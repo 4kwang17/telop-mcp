@@ -84,8 +84,13 @@ def main(argv: list[str]) -> int:
     # ---- fonts
     fc_list = shutil.which("fc-list")
     fams = fonts.system_families()
-    print("  fc-list     " + (f"{fc_list} ({len(fams)} families)" if fc_list
-                                  else "not found (fine: fonts_dir and the font cache still work)"))
+    if fams:
+        print(f"  fc-list     {fc_list} ({len(fams)} families)")
+    else:
+        files = {face.path for _, face in fonts.os_index().values()}
+        dirs = [str(d) for d in fonts.os_font_dirs() if d.is_dir()]
+        print(f"  fc-list     {'lists no families' if fc_list else 'not found'} (fine: telop reads the OS font "
+              f"folders instead: {len(files)} font files in {', '.join(dirs) or 'none of them'})")
     cache = fonts.cache_dir()
     cached = sorted({face.family for _, face in fonts.index_dir(cache).values()})
     print(f"  font cache  {cache}: {', '.join(cached) if cached else 'empty'}")

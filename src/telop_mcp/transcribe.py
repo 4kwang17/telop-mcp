@@ -7,26 +7,51 @@ CUDA run holds an exclusive ``flock`` on that file. Without CUDA (or if it fails
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: _gpu_lock uses msvcrt instead
+    fcntl = None
 
 DEFAULT_MODEL = "medium"  # resolves to Systran/faster-whisper-medium (CTranslate2), works for ko and ja
 
 
 @contextlib.contextmanager
 def _gpu_lock():
+    """Hold an exclusive lock on $TELOP_GPU_LOCK (if set): flock on POSIX, msvcrt.locking on Windows, and no
+    lock at all where neither module exists."""
     path = os.environ.get("TELOP_GPU_LOCK")
     if not path:
         yield
         return
     with open(path, "a+") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+            return
+        try:
+            import msvcrt
+        except ImportError:
+            yield
+            return
+        fh.seek(0)
+        while True:
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # gives up after about 10 s: keep waiting
+                break
+            except OSError:
+                continue
         try:
             yield
         finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def available() -> bool:
