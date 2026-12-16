@@ -237,6 +237,63 @@ def render_telop(
 @mcp.tool(structured_output=False, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                                                                idempotentHint=True, openWorldHint=False))
 @_explain_errors
+def caption_video(
+    video_path: Annotated[str, Field(description=(
+        "The clip to caption (mp4/mov/mkv/webm...): any aspect ratio, any frame rate (29.97 stays 30000/1001), "
+        "phone rotation metadata honoured. Its own frames and sound are kept; nothing is cropped or looped."))],
+    script: Annotated[str | None, Field(description=(
+        "The spoken text, if you have it: restores ! and ? (which drive emphasis) and fixes misheard words while "
+        "keeping the ASR timing. Required for a clip without an audio stream (then timed at a reading rate)."))
+    ] = None,
+    transcript: Annotated[str | None, Field(description=(
+        "A timed transcript (path or content: faster-whisper/whisperX JSON, SRT, WebVTT) to use instead of "
+        "transcribing the clip."))] = None,
+    language: Annotated[Literal["auto", "ko", "ja"], Field(description="Spoken language; auto-detected.")] = "auto",
+    preset: Annotated[Literal["auto", "kr-variety", "kr-reaction", "jp-variety", "jp-anime-impact"], Field(
+        description="Style preset; auto = kr-variety for Korean, jp-variety for Japanese.")] = "auto",
+    emphasis: Annotated[list[EmphasisHint] | None, Field(description=(
+        "Your direction, as in plan_telop: words to emphasise / restyle / silence. Read `summary` from a first "
+        "call, then call again with hints; the transcript is cached, so the second call skips ASR."))] = None,
+    sfx_cues: Annotated[list[CueHint] | None, Field(description="Extra SFX cues to add.")] = None,
+    style_overrides: Annotated[dict[str, Any] | None, Field(description=(
+        "Deep-merged into the preset. Geometry (x, y, font_size, layer bord/blur/offset) is in pixels of the "
+        "1080x1920 reference canvas and is scaled to the clip, e.g. {'font_size': 110} or {'y': 1400}."))
+    ] = None,
+    output_dir: Annotated[str | None, Field(description=(
+        "Output folder. Default: <clip folder>/<clip name>.telop/ (a temp folder if that is not writable)."))
+    ] = None,
+    model: Annotated[str, Field(description=(
+        "faster-whisper model for transcription (needs the [transcribe] extra), e.g. 'medium', 'large-v3'."))
+    ] = "medium",
+    device: Annotated[Literal["auto", "cuda", "cpu"], Field(description="ASR device; auto tries CUDA first.")
+    ] = "auto",
+) -> list:
+    """Caption your own clip in one call: probe it, transcribe it locally if needed, plan the telop at the clip's
+    own size (portrait, square or a landscape lower third), and burn telop + timed SFX over its own frames, mixed
+    with its own sound, at its own frame rate and length.
+
+    Writes <name>.telop.mp4, telop.ass, sfx.wav, cues.json, plan.json and capcut/ into the output folder.
+    Returns JSON (file paths, `summary` with [word:category+strength] marks, stats, `plan_path`, timings,
+    `transcript_reused`) and up to 3 stills at emphasised words. The plan itself is not returned: read or edit
+    plan_path and pass it to render_telop for a comparison video, a transparent overlay or Remotion props.
+    Time grows with clip length: a 68 s 1080p clip took 22 s with CUDA ASR and 30 s with CPU ASR (model
+    'medium', 20-core Linux desktop, RTX 5070); a repeat call reuses the transcript (`transcript_reused`). Long
+    clips can run from a terminal instead: python -m telop_mcp.cli_caption clip.mp4."""
+    from . import video
+
+    res = video.caption_clip(
+        video_path, script=script, transcript=transcript, language=language, preset=preset,
+        emphasis=[h.model_dump(exclude_none=True) for h in emphasis or []],
+        sfx_cues=[c.model_dump(exclude_none=True) for c in sfx_cues or []],
+        style_overrides=style_overrides, output_dir=output_dir, model=model, device=device)
+    items: list = [json.dumps(res, ensure_ascii=False, indent=1)]
+    items += [Image(path=p) for p in res["files"]["frames"]]
+    return items
+
+
+@mcp.tool(structured_output=False, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False,
+                                                               idempotentHint=True, openWorldHint=False))
+@_explain_errors
 def preview_frames(
     output_dir: Annotated[str, Field(description="A render_telop output folder.")],
     times: Annotated[list[float], Field(min_length=1, max_length=8, description="Seconds to grab (max 8).")],

@@ -1,5 +1,15 @@
 import React from "react";
-import { AbsoluteFill, Audio, Img, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  AbsoluteFill,
+  Audio,
+  Img,
+  Loop,
+  OffthreadVideo,
+  Sequence,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
 
 // Mirrors telop_mcp/anim.py: every property is [[ms, value], ...] relative to the card start.
 type Keys = [number, number | string][];
@@ -38,6 +48,8 @@ type Layer = {
   offset?: [number, number];
   fill?: boolean;
 };
+// A window (seconds) where the BGM drops by depthDb, ramped in and out like render.py's _duck_expr.
+type Duck = { start: number; end: number; depthDb: number; reason?: string };
 export type TelopTimeline = {
   format: string;
   fps: number;
@@ -49,11 +61,24 @@ export type TelopTimeline = {
   anchor: string;
   x: number;
   y: number;
+  // canvas / 1080x1920 reference (layout.scale in the plan); layers arrive already scaled
+  scale?: number;
   enter: string;
   layers: Layer[];
   audio: string | null;
   sfxTrack: string | null;
+  // level of the SFX track in dB (render_telop sfx_db); the preview applies the same gain
+  sfxDb?: number;
+  // an image or a video file in the public dir; a video plays muted and loops every backgroundDurationInFrames
   background: string | null;
+  backgroundIsVideo?: boolean;
+  backgroundDurationInFrames?: number | null;
+  // background music: level in dB (render_telop bgm_db), looped every bgmDurationInFrames, lowered by `ducks`
+  bgm?: string | null;
+  bgmDb?: number;
+  bgmDurationInFrames?: number | null;
+  ducks?: Duck[];
+  duckRampSeconds?: number;
   cards: Card[];
   sfx: { frame: number; sfx: string; gainDb: number; reason: string }[];
 };
@@ -120,7 +145,7 @@ const CardView: React.FC<{ card: Card; tl: TelopTimeline }> = ({ card, tl }) => 
           style={{
             position: "absolute",
             left: pos.x + (layer.offset?.[0] ?? 0),
-            top: pos.y + (layer.offset?.[1] ?? 0) + (1 - enter) * 26,
+            top: pos.y + (layer.offset?.[1] ?? 0) + (1 - enter) * 26 * (tl.scale ?? 1),
             transform: `translate(-50%, ${translateY})`,
             width: tl.width * 0.94,
             textAlign: "center",
@@ -143,11 +168,52 @@ const CardView: React.FC<{ card: Card; tl: TelopTimeline }> = ({ card, tl }) => 
   );
 };
 
+const dbToGain = (db: number): number => Math.pow(10, db / 20);
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|webm|avi)$/i;
+
+// The preview's BGM gain at time t (s): 1 - (1 - g) * max over windows of a ramped box, g = the deepest window.
+export const duckGain = (ducks: Duck[] | undefined, t: number, ramp: number): number => {
+  if (!ducks || ducks.length === 0) return 1;
+  const g = Math.min(...ducks.map((d) => dbToGain(d.depthDb)));
+  let env = 0;
+  for (const d of ducks) env = Math.max(env, clamp01((t - d.start) / ramp) * clamp01((d.end - t) / ramp));
+  return 1 - (1 - g) * env;
+};
+
+const Background: React.FC<{ tl: TelopTimeline }> = ({ tl }) => {
+  if (!tl.background) return null;
+  const style = { width: "100%", height: "100%", objectFit: "cover" as const };
+  const src = staticFile(tl.background);
+  if (!(tl.backgroundIsVideo ?? VIDEO_EXT.test(tl.background))) return <Img src={src} style={style} />;
+  const clip = <OffthreadVideo src={src} muted style={style} />;
+  const len = tl.backgroundDurationInFrames;
+  return len && len < tl.durationInFrames ? <Loop durationInFrames={len}>{clip}</Loop> : clip;
+};
+
+const Bgm: React.FC<{ tl: TelopTimeline }> = ({ tl }) => {
+  const { fps } = useVideoConfig();
+  if (!tl.bgm) return null;
+  const level = dbToGain(tl.bgmDb ?? -18);
+  const ramp = tl.duckRampSeconds ?? 0.15;
+  const len = tl.bgmDurationInFrames;
+  return (
+    <Audio
+      src={staticFile(tl.bgm)}
+      loop={Boolean(len && len < tl.durationInFrames)}
+      // "extend": the volume callback gets the composition frame, not the frame inside the current loop
+      loopVolumeCurveBehavior="extend"
+      volume={(f) => level * duckGain(tl.ducks, f / fps, ramp)}
+    />
+  );
+};
+
 export const Telop: React.FC<TelopTimeline> = (tl) => (
   <AbsoluteFill style={{ backgroundColor: "#111" }}>
-    {tl.background ? <Img src={staticFile(tl.background)} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+    <Background tl={tl} />
     {tl.audio ? <Audio src={staticFile(tl.audio)} /> : null}
-    {tl.sfxTrack ? <Audio src={staticFile(tl.sfxTrack)} /> : null}
+    {tl.sfxTrack ? <Audio src={staticFile(tl.sfxTrack)} volume={dbToGain(tl.sfxDb ?? 0)} /> : null}
+    <Bgm tl={tl} />
     {tl.cards.map((card) => (
       <Sequence key={card.id} from={card.from} durationInFrames={card.durationInFrames} layout="none">
         <CardView card={card} tl={tl} />
