@@ -4,6 +4,7 @@
     uv run python scripts/bench_canvas.py pixels --work DIR  # rendered ink on plain:#202020, 4 canvases
     uv run python scripts/bench_canvas.py layout             # resolved landscape/portrait geometry per preset
     uv run python scripts/bench_canvas.py clips --work DIR --narration kr_narration.wav [--flow two-call]
+        [--only LABEL ...] [--repeat 2] [--device cpu] [--cli-check LABEL ...]
 
 static / pixels read only make_plan, build_ass, render and the ASS text, so they also run against older
 telop-mcp versions (PYTHONPATH=<old>/src). Every mode prints a table; --json PATH also writes the numbers.
@@ -18,7 +19,10 @@ pixels: renders preview.mp4 on plain:#202020 and grabs 3 emphasised-word times p
 clips: lavfi testsrc2 clips + a narration, captioned by ONE caption_video call each over the MCP stdio client
     (or, with --flow two-call, plan_telop + render_telop as before caption_video existed). Checks displayed
     size, r_frame_rate, frame count, duration, audio, A/V offset (audio cross-correlation, source vs output),
-    unchanged pixels away from the captions, and caption ink at one emphasised word.
+    unchanged pixels away from the captions, and caption ink at one emphasised word. --repeat 2 checks that the
+    second call reuses the transcript; --cli-check also runs python -m telop_mcp.cli_caption on that clip and
+    compares telop.ass md5 with the MCP call. ASR results (and so telop.ass) can differ between cuda and cpu.
+See docs/features/any-canvas-clip.md for the measured numbers.
 """
 
 from __future__ import annotations
